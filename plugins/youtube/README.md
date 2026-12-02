@@ -37,7 +37,7 @@ already contains: `videoDetails` for metadata, `streamingData` for
 For drop-in use without node_modules, a single-file build is generated:
 
 ```bash
-node scripts/build-standalone.mjs   # writes dist-youtube.ts (~180 KB)
+node scripts/build-standalone.mjs   # writes dist-youtube.ts (~175 KB, vendored deps comment-free)
 ```
 
 `dist-youtube.ts` inlines meriyah (ISC), astring (MIT) and the yt-dlp ejs
