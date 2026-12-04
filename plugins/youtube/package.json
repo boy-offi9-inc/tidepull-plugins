@@ -1,6 +1,6 @@
 {
   "name": "@boy-offi9-inc/tidepull-plugin-youtube",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "type": "module",
   "description": "Tidepull plugin: extracts stream URLs from public YouTube videos and shorts with n-challenge + s-signature deciphering (yt-dlp ejs solver core) and browser-UA page fetching.",
   "license": "MIT",
@@ -42,7 +42,7 @@
     "yt-dlp"
   ],
   "peerDependencies": {
-    "@boy-offi9-inc/tidepull": "^0.14.0"
+    "@boy-offi9-inc/tidepull": ">=0.14.0 <1.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

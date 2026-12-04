@@ -1,6 +1,6 @@
 {
   "name": "@boy-offi9-inc/tidepull-plugin-example",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "type": "module",
   "description": "Example Tidepull plugin: extracts direct media URLs from og:video / og:audio metas, JSON-LD VideoObject/AudioObject, or a bare <video src> tag. Serves as a documented starting template.",
   "license": "MIT",
@@ -26,7 +26,7 @@
     "video-downloader"
   ],
   "peerDependencies": {
-    "@boy-offi9-inc/tidepull": "^0.14.0"
+    "@boy-offi9-inc/tidepull": ">=0.14.0 <1.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

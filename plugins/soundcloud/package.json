@@ -1,6 +1,6 @@
 {
   "name": "@boy-offi9-inc/tidepull-plugin-soundcloud",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "type": "module",
   "description": "Tidepull plugin: extracts stream URLs from public SoundCloud track pages (og:audio, JSON-LD, script data); scrapes the frontend public client_id to resolve /media/ endpoints. No OAuth.",
   "license": "MIT",
@@ -27,7 +27,7 @@
     "yt-dlp"
   ],
   "peerDependencies": {
-    "@boy-offi9-inc/tidepull": "^0.14.0"
+    "@boy-offi9-inc/tidepull": ">=0.14.0 <1.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
