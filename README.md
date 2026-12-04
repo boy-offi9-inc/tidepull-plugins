@@ -5,12 +5,13 @@ Official plugins and authoring helpers for [Tidepull](https://github.com/boy-off
 [![CI](https://github.com/boy-offi9-inc/tidepull-plugins/actions/workflows/ci.yml/badge.svg)](https://github.com/boy-offi9-inc/tidepull-plugins/actions/workflows/ci.yml)
 [![plugin API: v1](https://img.shields.io/badge/plugin%20API-v1-blue)](docs/PLUGINS.md)
 [![core: @boy-offi9-inc/tidepull](https://img.shields.io/badge/core-%40boy--offi9--inc%2Ftidepull-00b4d8)](https://github.com/boy-offi9-inc/Tidepull)
-[![plugins: 2](https://img.shields.io/badge/plugins-2-90e0ef)](#plugins)
+[![plugins: 3](https://img.shields.io/badge/plugins-3-90e0ef)](#plugins)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 ## Plugins
 
-Two plugins live here today, both tested offline against fixtures:
+Three plugins live here today, all tested offline against fixtures. Each declares
+`peerDependencies: @boy-offi9-inc/tidepull ^0.14.0` — keep your core current.
 
 | Plugin | Extracts | Install today |
 |---|---|---|
