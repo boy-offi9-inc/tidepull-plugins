@@ -1513,6 +1513,8 @@ import { definePlugin, TidepullError, type Info } from "@boy-offi9-inc/tidepull"
  *  clear error instead of pretending (see README).
  */
 export default definePlugin({
+  version: "0.3.4",
+  npmPackage: "@boy-offi9-inc/tidepull-plugin-youtube",
   name: "youtube",
   apiVersion: 1,
   extractors: [

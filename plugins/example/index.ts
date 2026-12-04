@@ -20,6 +20,8 @@ const MEDIA_META = new Set([
  *  URL would shadow the core's generic extractor. Point it at your site.
  */
 export default definePlugin({
+  version: "0.1.2",
+  npmPackage: "@boy-offi9-inc/tidepull-plugin-example",
   name: "og-video",
   apiVersion: 1,
   extractors: [

@@ -19,7 +19,10 @@ Three plugins live here today, all tested offline against fixtures. Each declare
 | [soundcloud](plugins/soundcloud) | Progressive streams from **public** SoundCloud track pages (`og:audio`, JSON-LD `AudioObject`, script data). No client_id/OAuth — private tracks and catalog search are out of scope | copy `plugins/soundcloud/index.ts` into `~/.config/tidepull/plugins/`, or pass `--plugin plugins/soundcloud/index.ts` |
 | [youtube](plugins/youtube) | Progressive + adaptive streams from **public** YouTube video pages (`ytInitialPlayerResponse`) with n-challenge + s-signature deciphering (yt-dlp ejs solver, bundled standalone). Honest scope: no bot-wall or age-gate bypass; live/DVR content not supported | install `@boy-offi9-inc/tidepull-plugin-youtube` from npm and copy `dist-youtube.ts` into `~/.config/tidepull/plugins/`, or pass `--plugin` |
 
-All three are on npm under `@boy-offi9-inc/tidepull-plugin-*`. Plugins load from
+All three are on npm under `@boy-offi9-inc/tidepull-plugin-*`. Each plugin declares
+`version` and `npmPackage` in its `definePlugin(...)` export — Tidepull 0.14.0+ uses
+those to highlight plugin updates on the command line (npm-notice style, cached 24h,
+`TIDEPULL_NO_UPDATE_CHECK=1` to disable). Plugins load from
 disk (see below). Automatic discovery of npm-installed plugins
 (`node_modules/tidepull-plugin-*`) is a planned core-loader addition, not
 shipped yet.
