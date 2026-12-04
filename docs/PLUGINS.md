@@ -10,6 +10,8 @@ import { definePlugin } from "@boy-offi9-inc/tidepull";
 export default definePlugin({
   name: "mysite",           // unique, lowercase, no spaces
   apiVersion: 1,            // must equal PLUGIN_API_VERSION in the core
+  version: "0.1.0",         // your plugin's version (optional)
+  npmPackage: "@boy-offi9-inc/tidepull-plugin-mysite", // lets the CLI flag updates (optional)
   extractors: [
     {
       name: "mysite",

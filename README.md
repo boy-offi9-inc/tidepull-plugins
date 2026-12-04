@@ -11,18 +11,19 @@ Official plugins and authoring helpers for [Tidepull](https://github.com/boy-off
 ## Plugins
 
 Three plugins live here today, all tested offline against fixtures. Each declares
-`peerDependencies: @boy-offi9-inc/tidepull ^0.14.0` — keep your core current.
+`peerDependencies: @boy-offi9-inc/tidepull >=0.14.0 <1.0.0` — keep your core current.
 
 | Plugin | Extracts | Install today |
 |---|---|---|
-| [example](plugins/example) | Direct media URLs from `og:video` / `og:audio` metas, JSON-LD `VideoObject`/`AudioObject`, bare `<video src>` | copy `plugins/example/index.ts` into `~/.config/tidepull/plugins/`, or pass `--plugin plugins/example/index.ts` |
-| [soundcloud](plugins/soundcloud) | Progressive streams from **public** SoundCloud track pages (`og:audio`, JSON-LD `AudioObject`, script data). No client_id/OAuth — private tracks and catalog search are out of scope | copy `plugins/soundcloud/index.ts` into `~/.config/tidepull/plugins/`, or pass `--plugin plugins/soundcloud/index.ts` |
-| [youtube](plugins/youtube) | Progressive + adaptive streams from **public** YouTube video pages (`ytInitialPlayerResponse`) with n-challenge + s-signature deciphering (yt-dlp ejs solver, bundled standalone). Honest scope: no bot-wall or age-gate bypass; live/DVR content not supported | install `@boy-offi9-inc/tidepull-plugin-youtube` from npm and copy `dist-youtube.ts` into `~/.config/tidepull/plugins/`, or pass `--plugin` |
+| [example](plugins/example) | Direct media URLs from `og:video` / `og:audio` metas, JSON-LD `VideoObject`/`AudioObject`, bare `<video src>` | `tidepull plugin install @boy-offi9-inc/tidepull-plugin-example` (core ≥ 0.17.0), or copy `plugins/example/index.ts` into `~/.config/tidepull/plugins/` |
+| [soundcloud](plugins/soundcloud) | Progressive streams from **public** SoundCloud track pages (`og:audio`, JSON-LD `AudioObject`, script data). No client_id/OAuth — private tracks and catalog search are out of scope | `tidepull plugin install @boy-offi9-inc/tidepull-plugin-soundcloud`, or copy `plugins/soundcloud/index.ts` into `~/.config/tidepull/plugins/` |
+| [youtube](plugins/youtube) | Progressive + adaptive streams from **public** YouTube video pages (`ytInitialPlayerResponse`) with n-challenge + s-signature deciphering (yt-dlp ejs solver, bundled standalone). Honest scope: no bot-wall or age-gate bypass; live/DVR content not supported | `tidepull plugin install @boy-offi9-inc/tidepull-plugin-youtube`, or copy its bundled `dist-youtube.ts` into `~/.config/tidepull/plugins/` |
 
-All three are on npm under `@boy-offi9-inc/tidepull-plugin-*`. Each plugin declares
-`version` and `npmPackage` in its `definePlugin(...)` export — Tidepull 0.14.0+ uses
-those to highlight plugin updates on the command line (npm-notice style, cached 24h,
-`TIDEPULL_NO_UPDATE_CHECK=1` to disable). Plugins load from
+All three are on npm under `@boy-offi9-inc/tidepull-plugin-*`; `tidepull plugin
+list` shows what is installed and `tidepull plugin remove <file>` uninstalls.
+Each plugin declares `version` and `npmPackage` in its `definePlugin(...)` export —
+Tidepull 0.15.0+ checks npm for plugin updates on startup (npm-notice style,
+cached 24h, `TIDEPULL_NO_UPDATE_CHECK=1` to disable). Plugins load from
 disk (see below). Automatic discovery of npm-installed plugins
 (`node_modules/tidepull-plugin-*`) is a planned core-loader addition, not
 shipped yet.
@@ -51,9 +52,9 @@ refuses a plugin with a mismatched `apiVersion` with a clear error.
 
 ```
 plugins/
-  example/              @boy-offi9-inc/tidepull-plugin-example 0.1.0
-  soundcloud/           @boy-offi9-inc/tidepull-plugin-soundcloud 0.1.0
-  youtube/              @boy-offi9-inc/tidepull-plugin-youtube 0.3.0
+  example/              @boy-offi9-inc/tidepull-plugin-example 0.1.3
+  soundcloud/           @boy-offi9-inc/tidepull-plugin-soundcloud 0.2.4
+  youtube/              @boy-offi9-inc/tidepull-plugin-youtube 0.3.5
 helpers/                @boy-offi9-inc/tidepull-helpers
   src/                  Media-format parsing utilities for plugin authors
                         (parseM3u8 shipped; DASH MPD walking planned).
