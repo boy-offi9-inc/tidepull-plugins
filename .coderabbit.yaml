@@ -1,0 +1,46 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+tone_instructions: "Blunt, technical, verdict-first. This repo is the plugin ecosystem for Tidepull — the plugin contract in docs/PLUGINS.md is law."
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  path_filters:
+    - "!node_modules/**"
+    - "!**/*.lock"
+    - "!fixtures/**"
+    - "!plugins/*/node_modules/**"
+  path_instructions:
+    - path: "plugins/*/index.ts"
+      instructions: >-
+        Every plugin must export definePlugin({...}) with version, npmPackage,
+        name, apiVersion: 1, and extractors whose suitable() claims ONLY its
+        own hostnames — a plugin that claims every URL shadows the core's
+        generic extractor. Scope claims must match the plugin's documented
+        support (no silent scope creep past what the README promises).
+    - path: "plugins/*/package.json"
+      instructions: >-
+        Peer dependency on @boy-offi9-inc/tidepull must be the ecosystem range
+        (>=0.14.0 <1.0.0), not ^-pinned. Version bumps need the change to
+        actually be in the diff. npmPackage field must match the package name.
+    - path: "plugins/bundle/**"
+      instructions: >-
+        Meta-package: it must never bundle plugin code — only peerDependencies
+        and re-exports/factories. When a plugin is added, its peer entry and
+        factory go here (docs/PLUGINS.md Versioning says so). Tests run via
+        tsx (raw .ts under node_modules is not type-strippable by plain node).
+    - path: "docs/PLUGINS.md"
+      instructions: >-
+        The plugin contract doc is the onboarding path for contributors.
+        definePlugin examples must document all shipped fields; rules here
+        and rules in README must not contradict each other.
+    - path: "README.md"
+      instructions: >-
+        Versions in tables must match the plugins' package.json. Install
+        instructions list tidepull plugin install first, manual file copy
+        second. Honest scope lines (no bot-wall bypass, no OAuth, etc.) are
+        non-negotiable — flag any edit that widens a claimed scope.
+chat:
+  auto_reply: true
