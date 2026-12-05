@@ -1,0 +1,36 @@
+{
+  "name": "@boy-offi9-inc/tidepull-plugins",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Meta-package for Tidepull's official plugins: one import, factory functions, chainable .use() — for library embedders. CLI users don't need this (tidepull plugin install).",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/boy-offi9-inc/tidepull-plugins.git"
+  },
+  "main": "./index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test \"test/**/*.test.ts\""
+  },
+  "keywords": [
+    "downloader",
+    "media-downloader",
+    "plugin",
+    "tidepull",
+    "tidepull-plugin",
+    "youtube",
+    "soundcloud"
+  ],
+  "peerDependencies": {
+    "@boy-offi9-inc/tidepull": ">=0.14.0 <1.0.0",
+    "@boy-offi9-inc/tidepull-plugin-example": ">=0.1.0 <1.0.0",
+    "@boy-offi9-inc/tidepull-plugin-soundcloud": ">=0.2.0 <1.0.0",
+    "@boy-offi9-inc/tidepull-plugin-youtube": ">=0.3.0 <1.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.8.0"
+  }
+}

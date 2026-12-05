@@ -81,3 +81,9 @@ Open an issue in the core repo to nominate one.
 - Contract changes: `PLUGIN_API_VERSION` in the core bumps (1 → 2 …).
 - Plugins declare the version they target; loaders accept exactly one
   version. Keep plugins buildable against old cores where possible.
+- The meta-package `@boy-offi9-inc/tidepull-plugins` ([plugins/bundle](../plugins/bundle))
+  re-exports the official plugins with factory functions for library
+  embedders (`createTidepull().use(youtube())`, `useAll(tide)`). It carries
+  every official plugin as a `peerDependency` (`>=x <1` ranges) — when you
+  add a plugin, add its peer entry and factory in `plugins/bundle`, bump the
+  bundle version, and the Publish workflow ships it like any other package.

@@ -5,7 +5,7 @@ Official plugins and authoring helpers for [Tidepull](https://github.com/boy-off
 [![CI](https://github.com/boy-offi9-inc/tidepull-plugins/actions/workflows/ci.yml/badge.svg)](https://github.com/boy-offi9-inc/tidepull-plugins/actions/workflows/ci.yml)
 [![plugin API: v1](https://img.shields.io/badge/plugin%20API-v1-blue)](docs/PLUGINS.md)
 [![core: @boy-offi9-inc/tidepull](https://img.shields.io/badge/core-%40boy--offi9--inc%2Ftidepull-00b4d8)](https://github.com/boy-offi9-inc/Tidepull)
-[![plugins: 3](https://img.shields.io/badge/plugins-3-90e0ef)](#plugins)
+[![packages: 4](https://img.shields.io/badge/packages-4-90e0ef)](#plugins)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 ## Plugins
@@ -48,6 +48,29 @@ const g = createTidepull({ plugins: [example] });
 Plugins run before built-ins; the generic fallback is always last. The core
 refuses a plugin with a mismatched `apiVersion` with a clear error.
 
+## Meta-package for library embedders
+
+CLI users can stop here. If you're embedding Tidepull in an app/bot, install
+`@boy-offi9-inc/tidepull-plugins` (in [plugins/bundle](plugins/bundle)) for one
+import with option-taking factories:
+
+```ts
+import { createTidepull } from "@boy-offi9-inc/tidepull";
+import { youtube, soundcloud } from "@boy-offi9-inc/tidepull-plugins";
+
+const tide = createTidepull()
+  .use(youtube())
+  .use(soundcloud());
+```
+
+`useAll(createTidepull())` registers everything official at once. The
+meta-package declares each plugin as a `peerDependency`, so versions stay
+per-plugin — it never bundles their code. Plugins ship TypeScript source, so
+imports from `node_modules` need a TS runner (`tsx`, `ts-node`, `bun`) or a
+bundler. Caveat: automatic discovery of npm-installed plugins
+(`node_modules/tidepull-plugin-*`) is a planned core-loader addition, not
+shipped yet.
+
 ## Layout
 
 ```
@@ -55,6 +78,7 @@ plugins/
   example/              @boy-offi9-inc/tidepull-plugin-example 0.1.3
   soundcloud/           @boy-offi9-inc/tidepull-plugin-soundcloud 0.2.4
   youtube/              @boy-offi9-inc/tidepull-plugin-youtube 0.3.5
+  bundle/               @boy-offi9-inc/tidepull-plugins 0.1.0 (meta-package)
 helpers/                @boy-offi9-inc/tidepull-helpers
   src/                  Media-format parsing utilities for plugin authors
                         (parseM3u8 shipped; DASH MPD walking planned).
