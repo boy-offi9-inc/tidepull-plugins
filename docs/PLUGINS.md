@@ -39,7 +39,13 @@ and the template: copy it, rename it, point `suitable()` at your site.
 3. **`extract(url, ctx)` returns an `Info`** with at least one `Format`, or a
    playlist object (`{ kind: "playlist", entries: [...] }`). Throw
    `TidepullError` for user-facing failures — anything else becomes a stack
-   trace.
+   trace. Prefer **coded errors** (core ≥ 0.19): throw
+   `codedError("AUTH_REQUIRED", "sign-in wall", "pass --cookies from your browser")`
+   instead of a bare error — the stable `code` lets the CLI pick the right exit
+   code and print your `remedy` hint. Codes: `RATE_LIMITED`, `AUTH_REQUIRED`,
+   `GEO_BLOCKED`, `EXTRACTOR_BROKEN`, `UNSUPPORTED`, `UPSTREAM_FAILED`. Use
+   `EXTRACTOR_BROKEN` when the site's HTML changed under you — it tells users
+   to file an issue rather than to retry.
 4. **Use `ctx.http`, never global `fetch`.** It applies the core's redirect
    rules, header scoping, and cancellation. `ctx.log` and `ctx.emit` are for
    progress and diagnostics.
