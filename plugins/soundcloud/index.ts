@@ -66,7 +66,8 @@ export default definePlugin({
           for (const cand of candidates.slice(0, 4)) {
             if (await clientAuthorizes(cand, probe.url, ctx)) { clientId = cand; break; }
           }
-          if (!clientId && candidates.length === 0) clientId = await findClientId(html, ctx);
+          // All inline candidates stale → still hunt the served JS assets for a fresh id.
+          if (!clientId) clientId = await findClientId(html, ctx);
           if (!clientId) {
             throw codedError(
               "EXTRACTOR_BROKEN",
