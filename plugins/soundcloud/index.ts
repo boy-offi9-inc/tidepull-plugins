@@ -1,4 +1,4 @@
-import { definePlugin, TidepullError, codedError, type Info } from "@boy-offi9-inc/tidepull";
+import { definePlugin, TidepullError, codedError, type Ctx, type Info } from "@boy-offi9-inc/tidepull";
 
 /** Extracts the stream URL from a public SoundCloud track page.
  *
@@ -172,7 +172,7 @@ function guessExt(url: string): string {
 
 /** SoundCloud's web player ships its public client_id in one of the page's JS assets.
  *  Scrape the id out of the served scripts (same pattern yt-dlp uses; no OAuth involved). */
-async function findClientId(trackHtml: string, ctx: { http: { text: (url: string, init?: { headers?: Record<string, string> }) => Promise<{ text: string }>; request: (url: string, init?: { method?: string }) => Promise<{ status: number; body?: { cancel: () => Promise<void> } }> }, probeUrl?: string }): Promise<string | undefined> {
+async function findClientId(trackHtml: string, ctx: Ctx): Promise<string | undefined> {
   const scriptSrcs = [...trackHtml.matchAll(/<script[^>]+src="(https:\/\/a-v2\.sndcdn\.com\/assets\/[^"]+\.js)"/g)].map((m) => m[1]).reverse();
   for (const src of scriptSrcs.slice(0, 15)) {
     try {
@@ -187,7 +187,7 @@ async function findClientId(trackHtml: string, ctx: { http: { text: (url: string
 }
 
 /** Probe a /media/ endpoint with a candidate client_id; true when it doesn't answer 401/403. */
-async function clientAuthorizes(clientId: string, mediaUrl: string, ctx: { http: { request: (url: string, init?: { headers?: Record<string, string> }) => Promise<{ status: number; body?: { cancel: () => Promise<void> | void } }> } }): Promise<boolean> {
+async function clientAuthorizes(clientId: string, mediaUrl: string, ctx: Ctx): Promise<boolean> {
   try {
     const u = new URL(mediaUrl);
     u.searchParams.set("client_id", clientId);
