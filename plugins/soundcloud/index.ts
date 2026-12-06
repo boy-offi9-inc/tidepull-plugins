@@ -9,7 +9,7 @@ import { definePlugin, TidepullError, codedError, type Ctx, type Info } from "@b
  *  private-content bypass; everything stays on public pages.
  */
 export default definePlugin({
-  version: "0.2.5",
+  version: "0.2.6",
   npmPackage: "@boy-offi9-inc/tidepull-plugin-soundcloud",
   name: "soundcloud",
   apiVersion: 1,
