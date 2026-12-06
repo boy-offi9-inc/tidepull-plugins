@@ -1,4 +1,4 @@
-import { definePlugin, TidepullError, type Info } from "@boy-offi9-inc/tidepull";
+import { definePlugin, TidepullError, codedError, type Info } from "@boy-offi9-inc/tidepull";
 
 /** Extracts the stream URL from a public SoundCloud track page.
  *
@@ -9,7 +9,7 @@ import { definePlugin, TidepullError, type Info } from "@boy-offi9-inc/tidepull"
  *  private-content bypass; everything stays on public pages.
  */
 export default definePlugin({
-  version: "0.2.4",
+  version: "0.2.5",
   npmPackage: "@boy-offi9-inc/tidepull-plugin-soundcloud",
   name: "soundcloud",
   apiVersion: 1,
@@ -53,12 +53,25 @@ export default definePlugin({
         const mediaEndpoints = formats.filter((f) => /\/media\/.+\/(?:stream|progressive)/.test(f.url));
         if (mediaEndpoints.length > 0) {
           const inlineId = /client_id[=":\s]+([0-9a-zA-Z]{32})/.exec(html)?.[1];
-          const clientId = inlineId ?? (await findClientId(html, ctx));
+          // Gather candidate ids, then validate: a stale (rotated) id 401s on the
+          // /media/ endpoint. Try candidates in order (inline first, then assets)
+          // and keep the first one the endpoint actually accepts.
+          const candidates: string[] = [];
+          if (inlineId) candidates.push(inlineId);
+          for (const m of html.matchAll(/"client_id":"([0-9a-zA-Z]{32})"/g)) {
+            if (!candidates.includes(m[1])) candidates.push(m[1]);
+          }
+          let clientId: string | undefined;
+          const probe = mediaEndpoints[0];
+          for (const cand of candidates.slice(0, 4)) {
+            if (await clientAuthorizes(cand, probe.url, ctx)) { clientId = cand; break; }
+          }
+          if (!clientId && candidates.length === 0) clientId = await findClientId(html, ctx);
           if (!clientId) {
-            throw new TidepullError(
-              "Found /media/ stream endpoints but no client_id to authorize them — " +
-              "SoundCloud's page layout may have changed. Report it at " +
-              "https://github.com/boy-offi9-inc/tidepull-plugins/issues",
+            throw codedError(
+              "EXTRACTOR_BROKEN",
+              "Found /media/ stream endpoints but no client_id to authorize them — SoundCloud's page layout may have changed.",
+              "Update the plugin (npm update @boy-offi9-inc/tidepull-plugin-soundcloud) or report it at https://github.com/boy-offi9-inc/tidepull-plugins/issues",
             );
           }
           if (clientId) {
@@ -91,10 +104,10 @@ export default definePlugin({
         }
 
         if (formats.length === 0) {
-          throw new TidepullError(
-            "No stream URL found on the SoundCloud page. Public tracks are usually embedded in the HTML; " +
-            "if this track still fails, the page likely needs JS rendering — report it at " +
-            "https://github.com/boy-offi9-inc/tidepull-plugins/issues",
+          throw codedError(
+            "EXTRACTOR_BROKEN",
+            "No stream URL found on the SoundCloud page. Public tracks are usually embedded in the HTML; if this track still fails, the page likely needs JS rendering.",
+            "Update the plugin (npm update @boy-offi9-inc/tidepull-plugin-soundcloud) or report it at https://github.com/boy-offi9-inc/tidepull-plugins/issues",
           );
         }
 
@@ -159,7 +172,7 @@ function guessExt(url: string): string {
 
 /** SoundCloud's web player ships its public client_id in one of the page's JS assets.
  *  Scrape the id out of the served scripts (same pattern yt-dlp uses; no OAuth involved). */
-async function findClientId(trackHtml: string, ctx: { http: { text: (url: string, init?: { headers?: Record<string, string> }) => Promise<{ text: string }> } }): Promise<string | undefined> {
+async function findClientId(trackHtml: string, ctx: { http: { text: (url: string, init?: { headers?: Record<string, string> }) => Promise<{ text: string }>; request: (url: string, init?: { method?: string }) => Promise<{ status: number; body?: { cancel: () => Promise<void> } }> }, probeUrl?: string }): Promise<string | undefined> {
   const scriptSrcs = [...trackHtml.matchAll(/<script[^>]+src="(https:\/\/a-v2\.sndcdn\.com\/assets\/[^"]+\.js)"/g)].map((m) => m[1]).reverse();
   for (const src of scriptSrcs.slice(0, 15)) {
     try {
@@ -171,6 +184,20 @@ async function findClientId(trackHtml: string, ctx: { http: { text: (url: string
     }
   }
   return undefined;
+}
+
+/** Probe a /media/ endpoint with a candidate client_id; true when it doesn't answer 401/403. */
+async function clientAuthorizes(clientId: string, mediaUrl: string, ctx: { http: { request: (url: string, init?: { headers?: Record<string, string> }) => Promise<{ status: number; body?: { cancel: () => Promise<void> | void } }> } }): Promise<boolean> {
+  try {
+    const u = new URL(mediaUrl);
+    u.searchParams.set("client_id", clientId);
+    const res = await ctx.http.request(u.href, { headers: { "user-agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36" } });
+    if (res.status >= 400) { await res.body?.cancel(); return false; }
+    await res.body?.cancel();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function finish(url: URL, finalUrl: string, metaContent: (prop: string) => string | undefined, html: string, formats: Info["formats"]): Info {

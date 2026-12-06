@@ -1,4 +1,4 @@
-import { definePlugin, TidepullError, type Info } from "@boy-offi9-inc/tidepull";
+import { definePlugin, TidepullError, codedError, type Info } from "@boy-offi9-inc/tidepull";
 import { solveNChallenges, solveChallenges, encipheredN, applyN } from "./nsig.ts";
 
 /** Extracts stream URLs from public YouTube video pages.
@@ -11,7 +11,7 @@ import { solveNChallenges, solveChallenges, encipheredN, applyN } from "./nsig.t
  *  clear error instead of pretending (see README).
  */
 export default definePlugin({
-  version: "0.3.5",
+  version: "0.3.6",
   npmPackage: "@boy-offi9-inc/tidepull-plugin-youtube",
   name: "youtube",
   apiVersion: 1,
@@ -30,17 +30,19 @@ export default definePlugin({
 
         const player = playerResponse(html);
         if (!player) {
-          throw new TidepullError(
+          throw codedError(
+            "EXTRACTOR_BROKEN",
             "No player response embedded in the YouTube page. This usually means a consent wall, " +
-            "an age gate, or YouTube serving a bot check to this IP. The plugin does not bypass those — " +
-            "report persistent failures at https://github.com/boy-offi9-inc/tidepull-plugins/issues",
+            "an age gate, or YouTube serving a bot check to this IP. The plugin does not bypass those.",
+            "Report persistent failures at https://github.com/boy-offi9-inc/tidepull-plugins/issues",
           );
         }
         if (player.playabilityStatus?.status === "LOGIN_REQUIRED") {
-          throw new TidepullError(
+          throw codedError(
+            "AUTH_REQUIRED",
             `YouTube is gating this video behind a login/bot check (reason: ${player.playabilityStatus?.reason ?? "LOGIN_REQUIRED"}). ` +
-            "The plugin does not bypass bot walls, PO tokens or OAuth — see the README. " +
-            "Report persistent failures at https://github.com/boy-offi9-inc/tidepull-plugins/issues",
+            "The plugin does not bypass bot walls, PO tokens or OAuth — see the README.",
+            "Pass cookies.txt from a signed-in browser session (tidepull --cookies <file>), or report persistent failures at https://github.com/boy-offi9-inc/tidepull-plugins/issues",
           );
         }
 
@@ -133,9 +135,11 @@ export default definePlugin({
         }
 
         if (formats.length === 0) {
-          throw new TidepullError(
+          throw codedError(
+            "EXTRACTOR_BROKEN",
             "No downloadable stream found: every format YouTube served is enciphered and could not be " +
-            "deciphered (player rotation or no player URL), or the video has none. See the README.",
+            "deciphered (player rotation or no player URL), or the video has none.",
+            "Update the plugin (npm update @boy-offi9-inc/tidepull-plugin-youtube) or see the README",
           );
         }
 

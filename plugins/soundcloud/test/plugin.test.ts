@@ -70,8 +70,13 @@ test("falls back to script-data stream URLs when no og:audio exists", async () =
 test("throws a helpful TidepullError when no stream URL is found", async () => {
   await assert.rejects(
     () => extract(new URL("https://soundcloud.com/a/b"), mockCtx("<html><body>js app</body></html>")),
-    /tidepull-plugins\/issues/,
+    /No stream URL found/,
   );
+  try {
+    await extract(new URL("https://soundcloud.com/a/b"), mockCtx("<html><body>js app</body></html>"));
+  } catch (e) {
+    assert.equal((e as any).code, "EXTRACTOR_BROKEN");
+  }
 });
 
 test("resolves /media/ endpoints via scraped client_id into real stream URLs", async () => {
@@ -126,6 +131,11 @@ test("scrapes the inline client_id from the new Next.js page and resolves media 
           return { text: JSON.stringify({ url: "https://playback.media-streaming.soundcloud.cloud/x/aac_160k/y/playlist.m3u8?expires=1" }), finalUrl: url };
         }
         return { text: html, finalUrl: url };
+      },
+      // validation probe: the fixture id is accepted
+      async request(url: string) {
+        requested.push(url);
+        return { status: 200, body: { cancel: async () => {} } };
       },
     },
   } as never);
