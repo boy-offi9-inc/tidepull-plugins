@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createTidepull } from "@boy-offi9-inc/tidepull";
-import { example, soundcloud, youtube, useAll, examplePlugin } from "../index.ts";
+import { example, soundcloud, tiktok, youtube, useAll, examplePlugin } from "../index.ts";
 
 test("factories return plugin objects with their extractors", () => {
-  for (const make of [example, soundcloud, youtube]) {
+  for (const make of [example, soundcloud, tiktok, youtube]) {
     const p = make();
     assert.equal(typeof p.name, "string");
     assert.ok(Array.isArray(p.extractors) && p.extractors.length > 0, `${p.name} has extractors`);
@@ -28,6 +28,7 @@ test("factories plug into the real chainable core", () => {
   const names = tide.extractors;
   assert.ok(names.includes("youtube"), `youtube registered, got ${names.join(",")}`);
   assert.ok(names.includes("soundcloud"), `soundcloud registered, got ${names.join(",")}`);
+  assert.ok(names.includes("tiktok"), `tiktok registered, got ${names.join(",")}`);
 });
 
 test("useAll returns the same chainable instance", () => {

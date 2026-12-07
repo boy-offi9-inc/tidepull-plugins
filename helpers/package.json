@@ -6,6 +6,12 @@
   "description": "Media-format parsing utilities for Tidepull plugin authors. Never imported by the core.",
   "main": "./src/index.ts",
   "scripts": {
+    "typecheck": "node node_modules/typescript/bin/tsc --noEmit --module nodenext --moduleResolution nodenext --target es2022 --strict --allowImportingTsExtensions src/index.ts",
     "test": "node --test \"test/**/*.test.ts\""
+  },
+  "devDependencies": {
+    "@boy-offi9-inc/tidepull": "^0.23.0",
+    "@types/node": "^22.20.7",
+    "typescript": "^5.9.3"
   }
 }

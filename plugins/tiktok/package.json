@@ -1,0 +1,35 @@
+{
+  "name": "@boy-offi9-inc/tidepull-plugin-tiktok",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Tidepull plugin: extracts video URLs from public TikTok video pages (tier-1 hydration JSON: __UNIVERSAL_DATA_FOR_REHYDRATION__ + SIGI_STATE fallback). No bot-wall bypass.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/boy-offi9-inc/tidepull-plugins.git"
+  },
+  "main": "./index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"test/**/*.test.ts\""
+  },
+  "keywords": [
+    "downloader",
+    "extractor",
+    "media-downloader",
+    "plugin",
+    "tiktok",
+    "tidepull",
+    "tidepull-plugin",
+    "video",
+    "video-downloader"
+  ],
+  "peerDependencies": {
+    "@boy-offi9-inc/tidepull": ">=0.22.0 <1.0.0"
+  },
+  "devDependencies": {
+    "@boy-offi9-inc/tidepull": "^0.24.0",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.8.0"
+  }
+}

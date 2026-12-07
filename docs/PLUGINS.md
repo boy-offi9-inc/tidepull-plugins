@@ -93,3 +93,13 @@ Open an issue in the core repo to nominate one.
   every official plugin as a `peerDependency` (`>=x <1` ranges) — when you
   add a plugin, add its peer entry and factory in `plugins/bundle`, bump the
   bundle version, and the Publish workflow ships it like any other package.
+
+## Testing
+
+The [helpers package](../helpers/) ships `testPlugin(plugin)` — a
+contract-testing helper that checks the static contract (`contract()`),
+a `suitable()` truth table (`suitability()`), and runs extraction
+against a mock `Ctx` with fixture HTML (`extract()`, `extractFails()`).
+The official plugins' suites are built on it; new plugins should use it
+too. Note: `helpers` is a private workspace package (not published) —
+import it relatively (`../../helpers/src/index.ts`) inside this repo.

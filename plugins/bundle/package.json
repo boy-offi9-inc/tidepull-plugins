@@ -29,8 +29,12 @@
     "@boy-offi9-inc/tidepull-plugin-youtube": ">=0.3.0 <1.0.0"
   },
   "devDependencies": {
+    "@boy-offi9-inc/tidepull": "^0.24.0",
     "@types/node": "^22.0.0",
     "tsx": "^4.23.15",
     "typescript": "^5.8.0"
+  },
+  "dependencies": {
+    "@boy-offi9-inc/tidepull-plugin-tiktok": "file:../tiktok"
   }
 }
