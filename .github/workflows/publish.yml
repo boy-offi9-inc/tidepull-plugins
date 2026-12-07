@@ -69,8 +69,8 @@ jobs:
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
+      # Workspaces install (root): hoists deps so cross-plugin type resolution works.
       - name: Install
-        working-directory: ${{ matrix.plugin }}
         run: npm install
       - name: Typecheck
         working-directory: ${{ matrix.plugin }}

@@ -2,7 +2,7 @@
   "name": "@boy-offi9-inc/tidepull-plugins",
   "version": "0.1.0",
   "type": "module",
-  "description": "Meta-package for Tidepull's official plugins: one import, factory functions, chainable .use() — for library embedders. CLI users don't need this (tidepull plugin install).",
+  "description": "Meta-package for Tidepull's official plugins: one import, factory functions, chainable .use() \u2014 for library embedders. CLI users don't need this (tidepull plugin install).",
   "license": "MIT",
   "repository": {
     "type": "git",

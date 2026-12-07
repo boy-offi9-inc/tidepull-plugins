@@ -1,0 +1,13 @@
+{
+  "name": "tidepull-plugins-monorepo",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "plugins/*",
+    "helpers"
+  ],
+  "scripts": {
+    "test": "npm test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  }
+}

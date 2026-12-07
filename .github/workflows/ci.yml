@@ -9,14 +9,17 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        plugin: [plugins/example, plugins/soundcloud, plugins/tiktok, plugins/youtube, plugins/bundle]
+        plugin: [plugins/example, plugins/soundcloud, plugins/tiktok, plugins/youtube, plugins/bundle, helpers]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # Workspaces install: hoists @boy-offi9-inc/tidepull + typescript to the root
+      # node_modules so every plugin (incl. file:../tiktok pulled in by the bundle)
+      # resolves its deps — per-plugin installs left the bundle's typecheck unable
+      # to resolve tidepull from ../tiktok sources.
       - name: Install
-        working-directory: ${{ matrix.plugin }}
         run: npm install
       - name: Typecheck
         working-directory: ${{ matrix.plugin }}
