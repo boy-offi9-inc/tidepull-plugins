@@ -14,7 +14,40 @@
  *   t.contract();                       // apiVersion, name, extractor shape
  *   t.extracts(fixtureHtml, url, (info) => { assert.equal(info.title, "..."); });
  */
-import type { Ctx, Info, TidepullPlugin } from "@boy-offi9-inc/tidepull";
+/**
+ * Structural types — deliberately NOT imported from the core. A plugin built
+ * against a different core copy (separate node_modules tree, different minor)
+ * is still structurally compatible: `Http` has a private class field, so
+ * nominal imports would reject valid plugins in monorepos with duplicated
+ * installs.
+ */
+export interface PluginLike {
+  name: string;
+  apiVersion: number;
+  version?: string;
+  npmPackage?: string;
+  extractors?: Array<{
+    name?: string;
+    suitable: (url: URL) => boolean;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    extract: (url: URL, ctx: any) => Promise<unknown>;
+  }>;
+}
+
+/** The Info shape we read back (formats/title/…); plugins may return more. */
+export interface InfoLike {
+  title?: string;
+  formats?: Array<{ url: string; [key: string]: unknown }>;
+  [key: string]: unknown;
+}
+
+/** The Ctx shape the mock provides. */
+export interface CtxLike {
+  http: { text: (url: string) => Promise<{ text: string; finalUrl: string; status?: number }> };
+  log: (...a: unknown[]) => void;
+  emit: (...a: unknown[]) => void;
+  extractors: readonly unknown[];
+}
 
 /** A recorded HTTP fetch made by the plugin under test. */
 export interface RecordedRequest {
@@ -48,14 +81,14 @@ export interface ExtractCall {
   /** URLs the plugin actually requested, in order. */
   requests: string[];
   /** The Info the extractor returned. */
-  info: Info;
+  info: InfoLike;
 }
 
-export function testPlugin(plugin: TidepullPlugin, options: TestPluginOptions = {}) {
+export function testPlugin(plugin: PluginLike, options: TestPluginOptions = {}) {
   const resolve = (url: string): MockResponse =>
     options.route?.(url) ?? options.default ?? { text: "", finalUrl: url, status: 200 };
 
-  function mockCtx(): { ctx: Ctx; requests: string[] } {
+  function mockCtx(): { ctx: CtxLike; requests: string[] } {
     const requests: string[] = [];
     const ctx = {
       http: {
@@ -65,11 +98,11 @@ export function testPlugin(plugin: TidepullPlugin, options: TestPluginOptions = 
           const r = resolve(url);
           return { text: r.text, finalUrl: r.finalUrl ?? url, status: r.status ?? 200 };
         },
-      } as unknown as Ctx["http"],
+      } as unknown as CtxLike["http"],
       log: () => {},
       emit: () => {},
       extractors: [],
-    } as unknown as Ctx;
+    } as unknown as CtxLike;
     return { ctx, requests };
   }
 
@@ -116,24 +149,24 @@ export function testPlugin(plugin: TidepullPlugin, options: TestPluginOptions = 
     async extract(url: string, response: MockResponse): Promise<ExtractCall> {
       const { ctx, requests } = mockCtx();
       options.route = options.route; // keep options shape stable
-      const ex = plugin.extractors![0] as { extract: (u: URL, c: Ctx) => Promise<unknown> };
+      const ex = plugin.extractors![0] as { extract: (u: URL, c: unknown) => Promise<unknown> };
       const info = (await ex.extract(new URL(url), { ...ctx, http: {
         text: async (u: string) => {
           requests.push(u);
           return { text: response.text, finalUrl: response.finalUrl ?? u, status: response.status ?? 200 };
         },
-      } } as unknown as Ctx)) as Info;
+      } } as unknown as CtxLike)) as InfoLike;
       return { response, requests, info };
     },
 
     /** Same as extract() but asserts the extractor throws with the given code. */
     async extractFails(url: string, response: MockResponse, expectedCode: string): Promise<{ code?: string; remedy?: string; message: string }> {
       const { ctx } = mockCtx();
-      const ex = plugin.extractors![0] as { extract: (u: URL, c: Ctx) => Promise<unknown> };
+      const ex = plugin.extractors![0] as { extract: (u: URL, c: unknown) => Promise<unknown> };
       try {
         await ex.extract(new URL(url), { ...ctx, http: {
           text: async (u: string) => ({ text: response.text, finalUrl: response.finalUrl ?? u, status: response.status ?? 200 }),
-        } } as unknown as Ctx);
+        } } as unknown as CtxLike);
       } catch (e) {
         const err = e as { code?: string; remedy?: string; message: string };
         if (expectedCode && err.code !== expectedCode) {

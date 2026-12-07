@@ -25,11 +25,12 @@
     "video",
     "video-downloader"
   ],
-  "peerDependencies": {
-    "@boy-offi9-inc/tidepull": ">=0.14.0 <1.0.0"
-  },
   "devDependencies": {
+    "@boy-offi9-inc/tidepull": "^0.24.0",
     "@types/node": "^22.0.0",
     "typescript": "^5.8.0"
+  },
+  "peerDependencies": {
+    "@boy-offi9-inc/tidepull": ">=0.22.0 <1.0.0"
   }
 }

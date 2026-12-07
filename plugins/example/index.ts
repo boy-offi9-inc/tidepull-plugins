@@ -1,4 +1,4 @@
-import { definePlugin, TidepullError, type Info } from "@boy-offi9-inc/tidepull";
+import { definePlugin, codedError, type Info } from "@boy-offi9-inc/tidepull";
 
 /** Meta properties whose content is a direct media URL. */
 const MEDIA_META = new Set([
@@ -20,7 +20,7 @@ const MEDIA_META = new Set([
  *  URL would shadow the core's generic extractor. Point it at your site.
  */
 export default definePlugin({
-  version: "0.1.3",
+  version: "0.2.0",
   npmPackage: "@boy-offi9-inc/tidepull-plugin-example",
   name: "og-video",
   apiVersion: 1,
@@ -56,7 +56,13 @@ export default definePlugin({
         }
 
         if (formats.length === 0) {
-          throw new TidepullError("No og:video, JSON-LD VideoObject, or <video src> media URL found on the page");
+          throw codedError(
+            "EXTRACTOR_BROKEN",
+            "No og:video, JSON-LD VideoObject, or <video src> media URL found on the page. " +
+              "If this page definitely has media, its markup may not match the shapes this extractor reads.",
+            "Check the page for og:video / og:audio metas, JSON-LD VideoObject/AudioObject, or a plain <video src>. " +
+              "Report persistent mismatches at https://github.com/boy-offi9-inc/tidepull-plugins/issues",
+          );
         }
 
         const metas = metaTags(text);

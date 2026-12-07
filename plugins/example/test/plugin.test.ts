@@ -1,79 +1,88 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import type { Ctx } from "@boy-offi9-inc/tidepull";
+import { testPlugin } from "../../../helpers/src/test-plugin.ts";
 import plugin from "../index.ts";
 
-const fixture = (name: string) =>
-  readFileSync(fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)), "utf8");
+const t = testPlugin(plugin);
+const VIDEO_URL = "https://video.example.com/watch/clip-123";
 
-const extractor = plugin.extractors![0];
-type Info = import("@boy-offi9-inc/tidepull").Info;
-const extract = async (url: URL, ctx: Ctx) => (await extractor.extract(url, ctx)) as Info;
+const ogFixture = {
+  text: `<!DOCTYPE html><html><head>
+<title>Example Video</title>
+<meta property="og:title" content="Example Video">
+<meta property="og:image" content="https://cdn.example.com/thumb.jpg">
+<meta property="og:video" content="https://cdn.example.com/media/clip-123.mp4">
+<meta property="og:audio" content="https://cdn.example.com/media/clip-123.mp3">
+</head><body><video src="/media/fallback.mp4"></video></body></html>`,
+  finalUrl: VIDEO_URL,
+  status: 200,
+};
 
-function mockCtx(html: string, requested: string[] = []): Ctx {
-  return {
-    http: {
-      // eslint-disable-next-line require-await
-      text: async (url: string) => {
-        requested.push(url);
-        return { text: html, finalUrl: url, status: 200 };
-      },
-    } as unknown as Ctx["http"],
-    log: () => {},
-    emit: () => {},
-    extractors: [],
-  } as unknown as Ctx;
-}
-
-test("declares apiVersion 1 and a name", () => {
-  assert.equal(plugin.apiVersion, 1);
-  assert.equal(plugin.name, "og-video");
+test("contract: apiVersion 1, named, extractor shape complete", () => {
+  const r = t.contract();
+  assert.deepEqual(r.problems, []);
+  assert.equal(r.name, "og-video");
+  assert.deepEqual(r.extractors, ["og-video"]);
 });
 
-test("suitable() matches only the documented template host", () => {
-  assert.equal(extractor.suitable(new URL("https://video.example.com/watch/abc")), true);
-  assert.equal(extractor.suitable(new URL("https://cdn.video.example.com/v/1")), true);
-  assert.equal(extractor.suitable(new URL("https://other.com/watch/abc")), false);
+test("suitability: template host + subdomains only", () => {
+  const failures = t.suitability([
+    ["https://video.example.com/watch/abc", true],
+    ["https://cdn.video.example.com/v/1", true],
+    ["https://other.com/watch/abc", false],
+    ["https://video.example.com.evil.io/watch/abc", false],
+  ]);
+  assert.deepEqual(failures, []);
 });
 
-test("extracts og:video and og:audio, resolves relative fallback src", async () => {
-  const requested: string[] = [];
-  const info = await extract(new URL("https://video.example.com/watch/clip-123"), mockCtx(fixture("og-page.html"), requested));
-  assert.deepEqual(requested, ["https://video.example.com/watch/clip-123"]);
+test("extract: og:video + og:audio, relative <video src> NOT fetched", async () => {
+  const { info, requests } = await t.extract(VIDEO_URL, ogFixture);
   assert.equal(info.title, "Example Video");
   assert.equal(info.thumbnail, "https://cdn.example.com/thumb.jpg");
-  const urls = info.formats.map((f) => f.url);
+  const urls = (info.formats ?? []).map((f) => f.url as string);
   assert.ok(urls.includes("https://cdn.example.com/media/clip-123.mp4"));
   assert.ok(urls.includes("https://cdn.example.com/media/clip-123.mp3"));
-  // og:video wins over the bare <video src>; the relative fallback was NOT fetched as a URL
+  // og metas win; the relative fallback was never resolved/fetched
   assert.ok(!urls.some((u) => u.endsWith("/media/fallback.mp4")));
-  const video = info.formats.find((f) => f.url.includes("clip-123.mp4"))!;
+  assert.deepEqual(requests, [VIDEO_URL]);
+  const video = (info.formats ?? []).find((f) => (f.url as string).includes("clip-123.mp4"))!;
   assert.equal(video.protocol, "https");
   assert.equal(video.vcodec, "unknown");
   assert.equal(video.acodec, "none");
-  const audio = info.formats.find((f) => f.url.includes("clip-123.mp3"))!;
+  const audio = (info.formats ?? []).find((f) => (f.url as string).includes("clip-123.mp3"))!;
   assert.equal(audio.vcodec, "none");
 });
 
-test("extracts JSON-LD VideoObject contentUrl", async () => {
-  const info = await extract(new URL("https://video.example.com/ld/7"), mockCtx(fixture("jsonld-page.html")));
-  const urls = info.formats.map((f) => f.url);
+test("extract: JSON-LD VideoObject contentUrl", async () => {
+  const { info } = await t.extract("https://video.example.com/ld/7", {
+    text: `<!DOCTYPE html><html><head><script type="application/ld+json">
+{"@type":"VideoObject","contentUrl":"https://cdn.example.com/ld/episode-7.webm","embedUrl":"https://cdn.example.com/embed/7"}
+</script></head><body></body></html>`,
+    finalUrl: "https://video.example.com/ld/7",
+    status: 200,
+  });
+  const urls = (info.formats ?? []).map((f) => f.url as string);
   assert.ok(urls.includes("https://cdn.example.com/ld/episode-7.webm"));
-  assert.ok(!urls.includes("https://cdn.example.com/embed/7") || urls.length >= 1);
 });
 
-test("falls back to bare <video src> when no metas exist", async () => {
-  const info = await extract(new URL("https://video.example.com/bare"), mockCtx("<html><body><video src='https://cdn.example.com/x.mov'></video></body></html>"));
-  assert.equal(info.formats.length, 1);
-  assert.equal(info.formats[0].url, "https://cdn.example.com/x.mov");
-  assert.equal(info.formats[0].ext, "mov");
+test("extract: bare <video src> fallback when no metas or JSON-LD exist", async () => {
+  const { info } = await t.extract("https://video.example.com/bare", {
+    text: `<html><body><video src='https://cdn.example.com/x.mov'></video></body></html>`,
+    finalUrl: "https://video.example.com/bare",
+    status: 200,
+  });
+  const formats = info.formats ?? [];
+  assert.equal(formats.length, 1);
+  assert.equal(formats[0].url, "https://cdn.example.com/x.mov");
+  assert.equal((formats[0] as { ext?: string }).ext, "mov");
 });
 
-test("throws a TidepullError when nothing is found", async () => {
-  await assert.rejects(
-    () => extractor.extract(new URL("https://video.example.com/empty"), mockCtx("<html><body>nothing</body></html>")),
-    /No og:video/,
-  );
+test("extractFails: empty page throws coded EXTRACTOR_BROKEN with a remedy", async () => {
+  const err = await t.extractFails(VIDEO_URL, {
+    text: "<html><body>nothing</body></html>",
+    finalUrl: VIDEO_URL,
+    status: 200,
+  }, "EXTRACTOR_BROKEN");
+  assert.match(err.message, /No og:video/);
+  assert.equal(typeof err.remedy, "string");
 });
