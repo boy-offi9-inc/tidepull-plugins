@@ -87,7 +87,7 @@ plugins/
 helpers/                @boy-offi9-inc/tidepull-helpers
   src/                  Media-format parsing utilities for plugin authors
                         (parseM3u8 — incl. fMP4 EXT-X-MAP + quote-aware tag
-                        attributes — and the testPlugin mock harness).
+                        attributes — and the testPlugin mock).
                         Plugins may depend on this; the core never.
 fixtures/
   hls/                  Sample m3u8 manifests (docs first; manifests to be added)
