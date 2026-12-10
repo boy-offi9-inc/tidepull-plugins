@@ -5,6 +5,8 @@ export interface M3u8Segment {
   discontinuity: boolean;
   byteRange?: { length: number; offset?: number };
   key?: { method: string; uri?: string; iv?: string };
+  /** EXT-X-MAP init segment (fMP4 playlists); persists until the next EXT-X-MAP tag. */
+  map?: { uri: string };
 }
 
 export interface M3u8Playlist {
@@ -24,6 +26,7 @@ export function parseM3u8(text: string): M3u8Playlist {
   let disc = false;
   let br: M3u8Segment["byteRange"];
   let key: M3u8Segment["key"];
+  let map: M3u8Segment["map"];
   for (const line of lines) {
     if (!line || line.startsWith("#EXTM3U")) continue;
     if (line.startsWith("#EXT-X-VERSION:")) pl.version = Number(line.slice(15));
@@ -34,23 +37,51 @@ export function parseM3u8(text: string): M3u8Playlist {
       const [len, off] = line.slice(17).split("@");
       br = { length: Number(len), offset: off !== undefined ? Number(off) : undefined };
     } else if (line.startsWith("#EXT-X-KEY:")) {
-      const attrs = Object.fromEntries(
-        line.slice(11).split(",").map((kv) => [kv.slice(0, kv.indexOf("=")), kv.slice(kv.indexOf("=") + 1).replace(/^"|"$/g, "")]),
-      );
+      const attrs = parseAttrs(line.slice(11));
       key = { method: attrs.METHOD ?? "NONE", uri: attrs.URI, iv: attrs.IV };
+    } else if (line.startsWith("#EXT-X-MAP:")) {
+      // fMP4 init segment — without this, fMP4 HLS playlists (most modern
+      // YouTube/SoundCloud streams) produce unplayable output (B6).
+      const attrs = parseAttrs(line.slice(11));
+      if (attrs.URI) map = { uri: attrs.URI };
     } else if (line.startsWith("#EXTINF:")) {
       const v = line.slice(8);
       const i = v.indexOf(",");
       dur = Number(i === -1 ? v : v.slice(0, i));
       if (i !== -1 && v.slice(i + 1)) title = v.slice(i + 1);
     } else if (!line.startsWith("#")) {
-      pl.segments.push({ uri: line, duration: dur, title, discontinuity: disc, byteRange: br, key });
+      pl.segments.push({ uri: line, duration: dur, title, discontinuity: disc, byteRange: br, key, map });
       dur = 0;
       title = undefined;
       disc = false;
       br = undefined;
       key = undefined;
+      // NOTE: map persists across segments until a new EXT-X-MAP (per the HLS spec)
     }
   }
   return pl;
+}
+
+/** Quote-aware tag attribute parser: `URI="a,b",IV=0x12` → { URI: "a,b", IV: "0x12" }. The old split(",") broke quoted URIs containing commas (B6). */
+export function parseAttrs(raw: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  let i = 0;
+  while (i < raw.length) {
+    const eq = raw.indexOf("=", i);
+    if (eq === -1) break;
+    const name = raw.slice(i, eq).trim();
+    let value = "";
+    i = eq + 1;
+    if (raw[i] === '"') {
+      const end = raw.indexOf('"', i + 1);
+      value = raw.slice(i + 1, end === -1 ? raw.length : end);
+      i = (end === -1 ? raw.length : end + 1) + 1; // skip trailing comma
+    } else {
+      const end = raw.indexOf(",", i);
+      value = raw.slice(i, end === -1 ? raw.length : end);
+      i = end === -1 ? raw.length : end + 1;
+    }
+    out[name] = value;
+  }
+  return out;
 }

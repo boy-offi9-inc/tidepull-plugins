@@ -1,6 +1,6 @@
 {
   "name": "@boy-offi9-inc/tidepull-plugin-tiktok",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "Tidepull plugin: extracts video URLs from public TikTok video pages (tier-1 hydration JSON: __UNIVERSAL_DATA_FOR_REHYDRATION__ + SIGI_STATE fallback). No bot-wall bypass.",
   "license": "MIT",

@@ -11,7 +11,7 @@ import { solveNChallenges, solveChallenges, encipheredN, applyN } from "./nsig.t
  *  clear error instead of pretending (see README).
  */
 export default definePlugin({
-  version: "0.3.6",
+  version: "0.3.7",
   npmPackage: "@boy-offi9-inc/tidepull-plugin-youtube",
   name: "youtube",
   apiVersion: 1,
@@ -98,7 +98,8 @@ export default definePlugin({
         }
         if (raw.some((r) => r.n) && playerUrl) {
           try {
-            const solved = await solveNChallenges(raw.filter((r) => r.n).map((r) => r.n!), playerUrl, ctx.signal);
+            const solved = await solveNChallenges(raw.filter((r) => r.n).map((r) => r.n!), playerUrl, ctx.signal, (u, sig) =>
+                ctx.http.text(u, { headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36" }, signal: sig ?? ctx.signal }).then((p) => p.text));
             for (const r of raw) {
               if (r.n && solved.has(r.n)) {
                 r.f = { ...r.f, url: applyN(r.f.url, solved.get(r.n)!) };
@@ -247,16 +248,13 @@ function balancedJson(html: string, start: number): string {
 
 /** YouTube's `n` challenge: ciphered when the parameter is long and random-looking
  *  (short `n` values like `shortQ` are a handful of chars; challenges are 16+). */
-function isEncipheredN(u: string): boolean {
-  const n = new URL(u).searchParams.get("n") ?? "";
-  return n.length > 12;
-}
-
 function addFormat(formats: Info["formats"], f: any): void {
   const url = String(f.url);
   if (formats.some((x) => x.url === url)) return;
   const mime = String(f.mimeType ?? "");
-  const container = /container=(\w+)/.exec(mime)?.[1]?.toLowerCase() ?? extFromUrl(url) ?? "mp4";
+  // The old /container=(\w+)/ never matched a real mimeType ("video/webm; codecs=...")
+  // so every format got ext "mp4". Parse the MIME subtype instead (B3).
+  const container = /^(?:video|audio)\/([\w0-9-]+)/.exec(mime)?.[1]?.toLowerCase() ?? extFromUrl(url) ?? "mp4";
   const codecs = /codecs="([^"]+)"/.exec(mime)?.[1] ?? String(f.codecs ?? "");
   const hasVideo = f.width !== undefined || /video\//.test(mime);
   const hasAudio = f.audioQuality !== undefined || /audio\//.test(mime);
@@ -273,7 +271,6 @@ function addFormat(formats: Info["formats"], f: any): void {
     acodec: /mp4a/.test(codecs) ? "mp4a" : /opus/.test(codecs) ? "opus" : hasAudio ? "unknown" : hasVideo ? "none" : "unknown",
     ...(f.bitrate ? { tbr: Math.round(Number(f.bitrate) / 1000) } : {}),
     ...(f.averageBitrate ? { tbr: Math.round(Number(f.averageBitrate) / 1000) } : {}),
-    ...(f.audioSampleRate ? { abr: Math.round(Number(f.audioSampleRate) / 1000) } : {}),
     format_note: String(f.qualityLabel ?? f.audioQuality ?? "unknown"),
   });
 }

@@ -98,6 +98,25 @@ export function testPlugin(plugin: PluginLike, options: TestPluginOptions = {}) 
           const r = resolve(url);
           return { text: r.text, finalUrl: r.finalUrl ?? url, status: r.status ?? 200 };
         },
+        // B5: plugins that use ctx.http.request (e.g. soundcloud's client_id
+        // probes) need a mock too — the old mock threw TypeError on first use.
+        // eslint-disable-next-line require-await
+        request: async (url: string, init?: { signal?: AbortSignal }) => {
+          requests.push(url);
+          const r = resolve(url);
+          const status = r.status ?? 200;
+          init?.signal?.throwIfAborted?.();
+          return {
+            ok: status < 400,
+            status,
+            headers: { get: (_n: string) => null },
+            // eslint-disable-next-line require-await
+            text: async () => r.text,
+            // eslint-disable-next-line require-await
+            json: async () => JSON.parse(r.text || "null"),
+            body: { cancel: async () => {} },
+          };
+        },
       } as unknown as CtxLike["http"],
       log: () => {},
       emit: () => {},

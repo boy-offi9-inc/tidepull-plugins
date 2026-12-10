@@ -9,7 +9,7 @@ import { definePlugin, TidepullError, codedError, type Ctx, type Info } from "@b
  *  private-content bypass; everything stays on public pages.
  */
 export default definePlugin({
-  version: "0.2.6",
+  version: "0.2.7",
   npmPackage: "@boy-offi9-inc/tidepull-plugin-soundcloud",
   name: "soundcloud",
   apiVersion: 1,
@@ -41,9 +41,17 @@ export default definePlugin({
           }
         }
 
-        for (const m of html.matchAll(/"url":"(https:\/\/[^"]*\/(?:progressive|stream|media\/)[^"]*)"/g)) {
-          // JSON string unescape handles \/ and \u0026 (&) in the app-config URLs
-          addFormat(formats, JSON.parse(`"${m[1]}"`) as string, url, "script-data", bitrateFrom(m[1]));
+        // The old pattern required a literal "https://" in the raw HTML, but the
+        // page's JSON embeds URLs ESCAPED (https:\/\/...) — those were all missed.
+        // Match any quoted URL-shaped value and let JSON.parse unescape it (B12).
+        for (const m of html.matchAll(/"url":"([^"]*(?:\/progressive|\/stream|\/media\/)[^"]*)"/g)) {
+          let candidate: string;
+          try { candidate = JSON.parse(`"${m[1]}"`) as string; } catch { continue; }
+          try {
+            const u = new URL(candidate, url);
+            if (u.protocol !== "https:" && u.protocol !== "http:") continue;
+            addFormat(formats, u.href, url, "script-data", bitrateFrom(m[1]));
+          } catch { /* not a URL — skip */ }
         }
 
         // Media endpoints (/media/.../stream/hls) answer 401 without the frontend's
@@ -101,6 +109,15 @@ export default definePlugin({
             }
             // resolved progressive/HLS beats raw auth-required endpoints
             if (resolved.length > 0) return finish(url, page.finalUrl || url.href, metaContent, html, resolved);
+            // A client_id was found but every /media/ endpoint failed to resolve
+            // (rotated ids, regional blocks, backend changes). Falling through to
+            // the raw /media/ URLs below would hand the user links that 401 —
+            // fail honestly instead (B2).
+            throw codedError(
+              "EXTRACTOR_BROKEN",
+              `Found the SoundCloud client_id but all ${mediaEndpoints.length} /media/ endpoint(s) failed to resolve (auth or regional block).`,
+              "Retry later — SoundCloud rotates client_ids frequently; if it persists, update the plugin or report it at https://github.com/boy-offi9-inc/tidepull-plugins/issues",
+            );
           }
         }
 

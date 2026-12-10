@@ -34,3 +34,31 @@ test("parses durations, titles, keys, byte ranges, discontinuity", () => {
 test("rejects non-m3u8 input", () => {
   assert.throws(() => parseM3u8("<html>nope</html>"), /not an m3u8/);
 });
+
+test("EXT-X-MAP init segment is attached to segments and persists (B6)", () => {
+  const pl = parseM3u8(`#EXTM3U
+#EXT-X-VERSION:6
+#EXT-X-TARGETDURATION:4
+#EXT-X-MAP:URI="init.mp4"
+#EXTINF:4.0,
+seg1.m4s
+#EXTINF:4.0,
+seg2.m4s
+#EXT-X-MAP:URI="init2.mp4"
+#EXTINF:4.0,
+seg3.m4s
+#EXT-X-ENDLIST
+`);
+  assert.equal(pl.segments[0].map?.uri, "init.mp4");
+  assert.equal(pl.segments[1].map?.uri, "init.mp4", "map persists until the next EXT-X-MAP");
+  assert.equal(pl.segments[2].map?.uri, "init2.mp4");
+});
+
+test("quoted attribute values containing commas survive (B6 KEY split)", () => {
+  const pl = parseM3u8(`#EXTM3U
+#EXT-X-KEY:METHOD=AES-128,URI="https://key.example/k,ey.bin",IV=0x9
+#EXTINF:4.0,
+seg1.ts
+`);
+  assert.equal(pl.segments[0].key?.uri, "https://key.example/k,ey.bin");
+});

@@ -35,10 +35,11 @@ function loadSolver(): NonNullable<typeof solverState> {
 }
 
 /** Fetch the player JS (absolute URLs pass through; relative paths join onto www.youtube.com). */
-async function fetchPlayerJs(playerUrl: string, signal?: AbortSignal): Promise<string> {
+async function fetchPlayerJs(playerUrl: string, signal?: AbortSignal, fetchText?: PlayerFetcher): Promise<string> {
   if (playerUrl.startsWith("data:")) {
     return Buffer.from(playerUrl.split(",")[1] ?? "", "base64").toString("utf8");
   }
+  if (fetchText) return await fetchText(playerUrl, signal);
   const target = playerUrl.startsWith("http") ? playerUrl : `https://www.youtube.com${playerUrl}`;
   const res = await fetch(target, {
     headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36" },
@@ -48,13 +49,16 @@ async function fetchPlayerJs(playerUrl: string, signal?: AbortSignal): Promise<s
   return await res.text();
 }
 
+/** Injected player-JS fetcher so callers can route through core HTTP policy (mockable, redirect/UA rules). */
+export type PlayerFetcher = (url: string, signal?: AbortSignal) => Promise<string>;
+
 /**
  * Solve a batch of n challenges OR s signatures for a given player URL.
  * kind: "n" for the n-parameter challenge, "sig" for the s signature.
  * Returns a Map<challenge, solved>. Throws on hard failure — caller decides
  * whether to skip those formats or error out.
  */
-export async function solveChallenges(challenges: string[], playerUrl: string, kind: "n" | "sig", signal?: AbortSignal): Promise<Map<string, string>> {
+export async function solveChallenges(challenges: string[], playerUrl: string, kind: "n" | "sig", signal?: AbortSignal, fetchText?: PlayerFetcher): Promise<Map<string, string>> {
   const unique = [...new Set(challenges)];
   const state = loadSolver();
 
@@ -69,7 +73,7 @@ export async function solveChallenges(challenges: string[], playerUrl: string, k
   if (pending.length === 0) return out;
 
   // Preprocess the player once per player URL (the solver handles this via type:'player').
-  const playerJs = await fetchPlayerJs(playerUrl, signal);
+  const playerJs = await fetchPlayerJs(playerUrl, signal, fetchText);
   const result = state.jsc({
     type: "player",
     player: playerJs,
@@ -93,8 +97,8 @@ export async function solveChallenges(challenges: string[], playerUrl: string, k
 }
 
 /** Back-compat: n-challenge solving. */
-export const solveNChallenges = (challenges: string[], playerUrl: string, signal?: AbortSignal) =>
-  solveChallenges(challenges, playerUrl, "n", signal);
+export const solveNChallenges = (challenges: string[], playerUrl: string, signal?: AbortSignal, fetchText?: PlayerFetcher) =>
+  solveChallenges(challenges, playerUrl, "n", signal, fetchText);
 
 /** True when the URL carries an enciphered n challenge. */
 export function encipheredN(u: string): string | undefined {

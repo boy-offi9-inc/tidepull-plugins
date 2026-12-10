@@ -5,22 +5,26 @@ Official plugins and authoring helpers for [Tidepull](https://github.com/boy-off
 [![CI](https://github.com/boy-offi9-inc/tidepull-plugins/actions/workflows/ci.yml/badge.svg)](https://github.com/boy-offi9-inc/tidepull-plugins/actions/workflows/ci.yml)
 [![plugin API: v1](https://img.shields.io/badge/plugin%20API-v1-blue)](docs/PLUGINS.md)
 [![core: @boy-offi9-inc/tidepull](https://img.shields.io/badge/core-%40boy--offi9--inc%2Ftidepull-00b4d8)](https://github.com/boy-offi9-inc/Tidepull)
-[![packages: 4](https://img.shields.io/badge/packages-4-90e0ef)](#plugins)
+[![packages: 5](https://img.shields.io/badge/packages-5-90e0ef)](#plugins)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 ## Plugins
 
-Three plugins live here today, all tested offline against fixtures. Each declares
+Four plugins live here today, all tested offline against fixtures. Each declares
 `peerDependencies: @boy-offi9-inc/tidepull >=0.14.0 <1.0.0` — keep your core current.
 
 | Plugin | Extracts | Install today |
 |---|---|---|
+| [tiktok](plugins/tiktok) | Progressive streams from **public** TikTok video pages, extracted from the page's own hydration JSON (`__UNIVERSAL_DATA_FOR_REHYDRATION__`, current `__DEFAULT_SCOPE__` layout, with `SIGI_STATE` as the legacy fallback). Bitrate variants from `bitRateList` (deduplicated). Honest scope: no bot-wall or captcha bypass — photo posts and challenged pages fail with coded errors saying so | `tidepull plugin install @boy-offi9-inc/tidepull-plugin-tiktok`, or copy `plugins/tiktok/index.ts` into `~/.config/tidepull/plugins/` |
 | [example](plugins/example) | Direct media URLs from `og:video` / `og:audio` metas, JSON-LD `VideoObject`/`AudioObject`, bare `<video src>` | `tidepull plugin install @boy-offi9-inc/tidepull-plugin-example` (core ≥ 0.17.0), or copy `plugins/example/index.ts` into `~/.config/tidepull/plugins/` |
-| [soundcloud](plugins/soundcloud) | Progressive streams from **public** SoundCloud track pages (`og:audio`, JSON-LD `AudioObject`, script data). No client_id/OAuth — private tracks and catalog search are out of scope | `tidepull plugin install @boy-offi9-inc/tidepull-plugin-soundcloud`, or copy `plugins/soundcloud/index.ts` into `~/.config/tidepull/plugins/` |
+| [soundcloud](plugins/soundcloud) | Progressive + HLS streams from **public** SoundCloud track pages (`og:audio`, JSON-LD `AudioObject`, script data — including JSON-escaped URLs). `/media/` endpoints are resolved via the page's inline `client_id` (stale ids are detected and replaced); private tracks and catalog search are out of scope | `tidepull plugin install @boy-offi9-inc/tidepull-plugin-soundcloud`, or copy `plugins/soundcloud/index.ts` into `~/.config/tidepull/plugins/` |
 | [youtube](plugins/youtube) | Progressive + adaptive streams from **public** YouTube video pages (`ytInitialPlayerResponse`) with n-challenge + s-signature deciphering (yt-dlp ejs solver, bundled standalone). Honest scope: no bot-wall or age-gate bypass; live/DVR content not supported | `tidepull plugin install @boy-offi9-inc/tidepull-plugin-youtube`, or copy its bundled `dist-youtube.ts` into `~/.config/tidepull/plugins/` |
 
 All three are on npm under `@boy-offi9-inc/tidepull-plugin-*`; `tidepull plugin
 list` shows what is installed and `tidepull plugin remove <file>` uninstalls.
+`tidepull plugin update [--check]` reinstalls plugins at their latest npm
+version (one failing install never aborts the rest; `--check` only reports
+what is stale).
 Each plugin declares `version` and `npmPackage` in its `definePlugin(...)` export —
 Tidepull 0.15.0+ checks npm for plugin updates on startup (npm-notice style,
 cached 24h, `TIDEPULL_NO_UPDATE_CHECK=1` to disable). Plugins load from
@@ -76,12 +80,14 @@ shipped yet.
 ```
 plugins/
   example/              @boy-offi9-inc/tidepull-plugin-example 0.1.3
-  soundcloud/           @boy-offi9-inc/tidepull-plugin-soundcloud 0.2.4
-  youtube/              @boy-offi9-inc/tidepull-plugin-youtube 0.3.5
+  tiktok/               @boy-offi9-inc/tidepull-plugin-tiktok 0.2.0
+  soundcloud/           @boy-offi9-inc/tidepull-plugin-soundcloud 0.2.7
+  youtube/              @boy-offi9-inc/tidepull-plugin-youtube 0.3.7
   bundle/               @boy-offi9-inc/tidepull-plugins 0.1.0 (meta-package)
 helpers/                @boy-offi9-inc/tidepull-helpers
   src/                  Media-format parsing utilities for plugin authors
-                        (parseM3u8 shipped; DASH MPD walking planned).
+                        (parseM3u8 — incl. fMP4 EXT-X-MAP + quote-aware tag
+                        attributes — and the testPlugin mock harness).
                         Plugins may depend on this; the core never.
 fixtures/
   hls/                  Sample m3u8 manifests (docs first; manifests to be added)

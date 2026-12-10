@@ -73,6 +73,22 @@ test("extracts progressive and adaptive formats, sorted best-first", async () =>
   assert.equal(audio!.acodec, "mp4a");
 });
 
+test("webm formats get ext webm from the mimeType (B3 regression: container= never matched)", async () => {
+  const info = await extract(new URL("https://www.youtube.com/watch?v=abc123"), mockCtx(fixture("video.html")));
+  const webm = info.formats.find((f) => f.format_id.startsWith("yt-137"));
+  assert.ok(webm, "137 (webm) format present");
+  // Old code read /container=(\w+)/ from mimeType — never matches "video/webm; ..." —
+  // so this format's ext fell back to mp4.
+  assert.equal(webm!.ext, "webm");
+});
+
+test("audio formats do not carry an Hz value mislabeled as abr kbps (B4)", async () => {
+  const info = await extract(new URL("https://www.youtube.com/watch?v=abc123"), mockCtx(fixture("video.html")));
+  const audio = info.formats.find((f) => f.vcodec === "none");
+  assert.ok(audio, "audio-only format present");
+  assert.equal(audio!.abr, undefined, "audioSampleRate (44100 Hz) must not appear as abr 44");
+});
+
 test("includes an unenciphered DASH manifest when the player provides one", async () => {
   const info = await extract(new URL("https://www.youtube.com/watch?v=abc123"), mockCtx(fixture("video.html")));
   const manifest = info.formats.find((f) => f.format_id === "yt-dash-manifest");

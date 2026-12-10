@@ -3,7 +3,7 @@ import { definePlugin, codedError, type Ctx, type Info, type Format } from "@boy
 /**
  * Tidepull plugin: TikTok.
  *
- * Scope (v0.1.0, honest, tier-1 only): public video pages, extraction from the
+ * Scope (v0.2.0, honest, tier-1 only): public video pages, extraction from the
  * page's own hydration JSON — `__UNIVERSAL_DATA_FOR_REHYDRATION__` (current
  * layout) with `SIGI_STATE` as the legacy fallback. No bot-wall, captcha or
  * signature bypass: if TikTok serves a challenge instead of the page, the
@@ -18,7 +18,7 @@ import { definePlugin, codedError, type Ctx, type Info, type Format } from "@boy
 const UA = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36";
 
 export default definePlugin({
-  version: "0.1.0",
+  version: "0.2.0",
   npmPackage: "@boy-offi9-inc/tidepull-plugin-tiktok",
   name: "tiktok",
   apiVersion: 1,
@@ -30,8 +30,9 @@ export default definePlugin({
         if (h === "vm.tiktok.com" || h === "vt.tiktok.com") return true; // short links
         if (h === "m.tiktok.com") return true; // mobile share pages, shape varies
         if (h === "tiktok.com" || h.endsWith(".tiktok.com")) {
-          // Video pages only.
-          return /^\/@[^/]+\/video\/\d+/.test(url.pathname) || /^\/[^/@]+\/video\/\d+/.test(url.pathname);
+          // Video and photo-post pages (photo pages are handled with an honest
+          // UNSUPPORTED instead of "no extractor can handle this URL").
+          return /^\/@[^/]+\/(video|photo)\/\d+/.test(url.pathname) || /^\/[^/@]+\/(video|photo)\/\d+/.test(url.pathname);
         }
         return false;
       },
@@ -43,7 +44,10 @@ export default definePlugin({
 
         // Bot-wall detection BEFORE JSON parsing: TikTok redirects challenged
         // requests to /status?status=N or serves a slardar/captcha shell.
-        if (page.finalUrl.includes("/status?") || /id="captcha"/i.test(html) || /verify/i.test(html.slice(0, 4000)) && !/rehydration/i.test(html)) {
+        // The old heuristic also matched /verify/i in the first 4 KB — that
+        // substring appears in benign script names and false-positived. Only
+        // unambiguous challenge markers count.
+        if (page.finalUrl.includes("/status?") || /id="captcha"/i.test(html) || /verification(?:_|-)?(?:captcha|challenge)/i.test(html.slice(0, 4000))) {
           throw codedError(
             "RATE_LIMITED",
             "TikTok served a bot challenge instead of the video page (status redirect or captcha shell). " +
@@ -53,7 +57,8 @@ export default definePlugin({
           );
         }
 
-        const item = universalItem(html) ?? sigiItem(html);
+        const wantId = canonicalVideoId(url);
+        const item = universalItem(html, wantId) ?? sigiItem(html, wantId);
         if (!item) {
           throw codedError(
             "EXTRACTOR_BROKEN",
@@ -77,6 +82,12 @@ export default definePlugin({
             formats.push(f);
           }
         }
+        // playAddr is frequently the same URL as bitRateList[0] — a duplicate
+        // format list is noise; dedupe by URL, keeping the first (tagged) entry.
+        const seen = new Set<string>();
+        const deduped = formats.filter((f) => (seen.has(f.url) ? false : (seen.add(f.url), true)));
+        formats.length = 0;
+        formats.push(...deduped);
         // Photo-mode posts carry images, not video — be honest about it.
         if (formats.length === 0 && Array.isArray(item.imagePost?.images) && item.imagePost.images.length > 0) {
           throw codedError(
@@ -124,8 +135,14 @@ function format(webpage: URL, playUrl: string, tag: string, video: Record<string
   };
 }
 
-/** Current layout: <script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">{...}</script>, ItemModule.<id>. */
-function universalItem(html: string): TikTokItem | undefined {
+/**
+ * Current layout: <script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">{...}</script>.
+ * Real payload shape (verified against live pages):
+ *   data.__DEFAULT_SCOPE__["webapp.video-detail"].itemInfo.itemStruct
+ * The older `__scope__` → `ItemModule.<id>` lookup is kept as a fallback for
+ * pages still serving that shape.
+ */
+function universalItem(html: string, wantId?: string): TikTokItem | undefined {
   const m = /<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>(.*?)<\/script>/s.exec(html);
   if (!m) return undefined;
   let data: unknown;
@@ -134,22 +151,56 @@ function universalItem(html: string): TikTokItem | undefined {
   } catch {
     return undefined;
   }
-  const scope = (data as Record<string, Record<string, unknown>>)?.__scope__ ?? {};
-  for (const key of Object.keys(scope)) {
-    if (!key.startsWith("ItemModule.")) continue;
-    const item = (scope[key] as { itemStruct?: TikTokItem })?.itemStruct;
-    if (item) return item;
+  const root = data as Record<string, any>;
+
+  // Current shape: __DEFAULT_SCOPE__ → webapp.video-detail → itemInfo.itemStruct
+  const detail = root?.__DEFAULT_SCOPE__?.["webapp.video-detail"];
+  const current = detail?.itemInfo?.itemStruct;
+  if (current && typeof current === "object" && (wantId === undefined || !current.id || String(current.id) === wantId)) {
+    return current as TikTokItem;
+  }
+  // Some payloads carry multiple variants/debug data; take any itemStruct that
+  // matches the requested id, ignoring status codes and detail-less stubs.
+  if (detail && typeof detail === "object") {
+    for (const v of Object.values<any>(detail)) {
+      const it = v?.itemInfo?.itemStruct;
+      if (it && typeof it === "object" && wantId !== undefined && String(it.id) === wantId) return it as TikTokItem;
+    }
+  }
+
+  // Legacy shape: __scope__ → ItemModule.<id> → itemStruct (pick by id when known)
+  const scope = root?.__scope__ as Record<string, unknown> | undefined;
+  if (scope && typeof scope === "object") {
+    if (wantId) {
+      const exact = (scope[`ItemModule.${wantId}`] as { itemStruct?: TikTokItem } | undefined)?.itemStruct;
+      if (exact) return exact;
+    }
+    for (const key of Object.keys(scope)) {
+      if (!key.startsWith("ItemModule.")) continue;
+      const item = (scope[key] as { itemStruct?: TikTokItem })?.itemStruct;
+      if (!item) continue;
+      if (wantId === undefined || !item.id || String(item.id) === wantId) return item;
+    }
   }
   return undefined;
 }
 
-/** Legacy layout: <script id="SIGI_STATE" type="application/json">{...}</script>, ItemModule map. */
-function sigiItem(html: string): TikTokItem | undefined {
+/**
+ * Legacy layout: <script id="SIGI_STATE" type="application/json">{...}</script>,
+ * ItemModule map. Prefer the item whose id matches the URL — ItemModule can
+ * carry related videos, and the old Object.values()[0] pick could return one.
+ */
+function sigiItem(html: string, wantId?: string): TikTokItem | undefined {
   const m = /<script id="SIGI_STATE"[^>]*>(.*?)<\/script>/s.exec(html);
   if (!m) return undefined;
   try {
     const items = JSON.parse(m[1])?.ItemModule as Record<string, TikTokItem> | undefined;
     if (!items) return undefined;
+    if (wantId && items[wantId]) return items[wantId];
+    if (wantId) {
+      const match = Object.values(items).find((it) => it && String(it.id) === wantId);
+      if (match) return match;
+    }
     return Object.values(items)[0];
   } catch {
     return undefined;
@@ -157,7 +208,7 @@ function sigiItem(html: string): TikTokItem | undefined {
 }
 
 function canonicalVideoId(url: URL): string | undefined {
-  const m = /\/video\/(\d+)/.exec(url.pathname);
+  const m = /\/(?:video|photo)\/(\d+)/.exec(url.pathname);
   return m?.[1];
 }
 

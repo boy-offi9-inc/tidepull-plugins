@@ -153,3 +153,53 @@ test("fails loudly when /media/ endpoints exist but no client_id can be scraped"
     /no client_id to authorize/,
   );
 });
+
+test("client_id found but every /media/ endpoint fails to resolve → coded EXTRACTOR_BROKEN, not raw 401 URLs (B2)", async () => {
+  const html = fixture("track.html")
+    .replace(
+      "https://cf-media.example.com/stream/progressive/track-1.128.mp3",
+      "https://api-v2.soundcloud.com/media/soundcloud:tracks:293/fa250033/stream/hls",
+    )
+    .replace("</body>", '<script src="https://a-v2.sndcdn.com/assets/51-a1b2c3-3da69d0a.js"></script></body>');
+  const clientId = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6";
+  const requested: string[] = [];
+  const ctx = {
+    http: {
+      async text(url: string) {
+        requested.push(url);
+        if (url.includes("/assets/")) return { text: `window.__sc = { client_id: "${clientId}" };`, finalUrl: url };
+        if (url.includes("/media/")) return { text: "{}", finalUrl: url }; // resolution returns no url
+        return { text: html, finalUrl: url };
+      },
+      async request(url: string) {
+        requested.push(url);
+        // client_id probes succeed...
+        return {
+          ok: true, status: 200,
+          headers: { get: () => null },
+          text: async () => JSON.stringify({ url: "https://cf-media.example.com/hls/playlist.m3u8" }),
+          json: async () => ({ url: "https://cf-media.example.com/hls/playlist.m3u8" }),
+          body: { cancel: async () => {} },
+        };
+      },
+    },
+    log: () => {},
+    emit: () => {},
+    extractors: [],
+  } as unknown as Ctx;
+  // Old code fell through to the raw /media/ URLs (which 401 without client_id).
+  await assert.rejects(
+    extract(new URL("https://soundcloud.com/a/b"), ctx),
+    (e: { code?: string }) => e.code === "EXTRACTOR_BROKEN",
+  );
+});
+
+test("escaped JSON script-data URLs (https:\\/\\/) are matched (B12)", async () => {
+  // Real pages embed URLs JSON-ESCAPED: "url":"https:\/\/cf-media...\/progressive\/x.mp3".
+  // The old regex required a literal https:// and missed every escaped form.
+  const escaped = String.raw`<html><body><script>window.__sc_data={"streams":[{"url":"https:\/\/cf-media.example.com\/progressive\/track-1.128.mp3"}]};</script></body></html>`;
+  const info = await extract(new URL("https://soundcloud.com/a/b"), mockCtx(escaped, []));
+  const f = info.formats.find((x) => x.format_id === "sc-script-data");
+  assert.ok(f, "escaped script-data URL captured");
+  assert.equal(f!.url, "https://cf-media.example.com/progressive/track-1.128.mp3");
+});
