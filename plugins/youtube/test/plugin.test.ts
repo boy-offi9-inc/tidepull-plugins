@@ -111,15 +111,33 @@ test("normalizes youtu.be, shorts, live and embed URLs to a watch page", async (
   }
 });
 
-test("signatureCipher: now deciphered, not skipped (1080p survives as a deciphered format)", async () => {
+test("signatureCipher format: deciphering is attempted; if it fails the format is DROPPED, never emitted enciphered", async () => {
   const html = fixture("video.html").replace(
     /"url":"(https:\/\/cf\.example\.com[^"]*itag=137[^"]*)"/,
     `"signatureCipher":"s=signature-challenge-string-here&sp=sig&url=${encodeURIComponent("https://cf.example.com/videoplayback?id=abc123&mime=video%2Fwebm&itag=137&n=AbCdEfGhIjKlMnOpQrStUv")}"`,
   );
-  const info = await extract(new URL("https://www.youtube.com/watch?v=abc123"), mockCtx(html));
-  // With the real synthetic player available (fixture uses /s/player/... on youtube.com —
-  // offline test only asserts the 720p format is still there and no crash).
-  assert.equal(info.formats.some((f) => f.height === 720), true);
+  // Offline-deterministic: the fixture's player URL (/s/player/... on
+  // youtube.com) is unreachable here, so s-deciphering fails and index.ts
+  // takes the honest path — it drops the cipher format instead of emitting a
+  // dead enciphered URL (the "s still enciphered after solving" branch).
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async () => new Response("not found", { status: 404 })) as typeof fetch;
+  let info: { formats: Array<{ format_id: string; url: string; height?: number }> };
+  try {
+    info = (await extract(new URL("https://www.youtube.com/watch?v=abc123"), mockCtx(html))) as typeof info;
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  // Named assertion 1: the cipher (itag 137) format is NOT in the output.
+  const cipherFormat = info.formats.find((f) => f.format_id.includes("137") || f.url.includes("itag=137"));
+  assert.equal(cipherFormat, undefined, "unsolved cipher format must be dropped, not emitted enciphered");
+  // Named assertion 2: no emitted URL carries an unsolved challenge anywhere.
+  for (const f of info.formats) {
+    assert.ok(!f.url.includes("signature-challenge-string-here"), `format ${f.format_id} leaked the unsolved signature`);
+    assert.ok(!/n=AbCdEfGhIjKlMnOpQrStUv/.test(f.url), `format ${f.format_id} leaked an enciphered n`);
+  }
+  // The rest of the page is unaffected: plain formats still come through.
+  assert.equal(info.formats.some((f) => f.height === 720), true, "unciphered formats survive alongside the dropped one");
 });
 
 test("consent/bot wall: clear TidepullError, no formats", async () => {
