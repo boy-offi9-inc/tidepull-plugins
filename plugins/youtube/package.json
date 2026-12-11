@@ -42,7 +42,7 @@
     "yt-dlp"
   ],
   "peerDependencies": {
-    "@boy-offi9-inc/tidepull": "^0.19.0"
+    "@boy-offi9-inc/tidepull": ">=0.19.0 <1.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
