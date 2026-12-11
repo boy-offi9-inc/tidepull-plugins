@@ -58,6 +58,21 @@ export default definePlugin({
         }
 
         const wantId = canonicalVideoId(url);
+
+        // New layout (2026-12): the shell carries an `api-data` stub instead of
+        // hydration JSON. statusCode 10204 = video data withheld from logged-out
+        // visitors (anonymous-view limiter). That is gated content, not a broken
+        // extractor — ask for cookies honestly, never bypass.
+        const apiStub = /<script id="api-data"[^>]*>([\s\S]*?)<\/script>/.exec(html);
+        const stubStatus = apiStub ? /"statusCode":\s*(\d+)/.exec(apiStub[1])?.[1] : undefined;
+        if (stubStatus === "10204") {
+          throw codedError(
+            "AUTH_REQUIRED",
+            "TikTok now withholds video data from logged-out visitors (api-data statusCode 10204); the page HTML no longer contains any extractable media data.",
+            "The site requires sign-in for video data. Export cookies.txt from a logged-in browser session and pass it to tidepull (see README, Cookies), or report at https://github.com/boy-offi9-inc/tidepull-plugins/issues",
+          );
+        }
+
         const item = universalItem(html, wantId) ?? sigiItem(html, wantId);
         if (!item) {
           throw codedError(

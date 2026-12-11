@@ -15,6 +15,10 @@ order of trust: `__UNIVERSAL_DATA_FOR_REHYDRATION__` hydration JSON
   or redirects to `status?status=N` (common on datacenter IPs), the
   plugin throws a coded `RATE_LIMITED` error with a remedy — it never
   tries to defeat the wall.
+- **Logged-out visitors are gated (Dec 2026).** TikTok now withholds video
+  data from anonymous web visitors (`api-data` statusCode 10204). The plugin
+  throws a coded `AUTH_REQUIRED` error — export cookies.txt from a signed-in
+  browser and pass it to tidepull (see the core README, Cookies).
 - **Public videos only.** Private and followers-only content is never
   touched.
 - **Photo posts are `UNSUPPORTED`** — an honest coded error, not a
