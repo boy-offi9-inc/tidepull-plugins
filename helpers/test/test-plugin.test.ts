@@ -104,3 +104,26 @@ test("extractFails() rejects a resolving extractor", async () => {
     /expected extractor to throw/,
   );
 });
+
+test("extract()/extractFails() keep the ctx.http.request mock (regression: text-only overwrite crashed request-based plugins)", async () => {
+  // A plugin shape like soundcloud's client_id probing: uses ctx.http.request,
+  // not ctx.http.text. The old extract() spread ctx then REPLACED http with a
+  // text-only object, so request() was undefined -> TypeError.
+  const p = fakePlugin();
+  (p.extractors![0] as { extract: (u: URL, c: unknown) => Promise<unknown> }).extract = async (url, ctx) => {
+    const http = (ctx as { http: { request: (u: string) => Promise<{ ok: boolean; status: number; text: () => Promise<string> }> } }).http;
+    const res = await http.request("https://api.fake.example/client_id");
+    if (!res.ok) throw Object.assign(new Error("probe failed"), { code: "EXTRACTOR_BROKEN" });
+    const body = await res.text();
+    return { probeStatus: res.status, body };
+  };
+  const tOk = testPlugin(p);
+  const tFail = testPlugin(p, { route: (u) => ({ text: "gateway junk", status: 502 }) });
+
+  const ok = await tOk.extract("https://fake.example/v/1", PAGE);
+  assert.deepEqual(ok.requests, ["https://api.fake.example/client_id"], "request() calls are recorded like text() calls");
+  assert.equal((ok.info as { probeStatus?: number }).probeStatus, 200);
+
+  const err = await tFail.extractFails("https://fake.example/v/1", PAGE, "EXTRACTOR_BROKEN");
+  assert.equal(err.code, "EXTRACTOR_BROKEN");
+});

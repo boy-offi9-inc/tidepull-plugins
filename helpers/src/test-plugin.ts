@@ -170,6 +170,9 @@ export function testPlugin(plugin: PluginLike, options: TestPluginOptions = {}) 
       options.route = options.route; // keep options shape stable
       const ex = plugin.extractors![0] as { extract: (u: URL, c: unknown) => Promise<unknown> };
       const info = (await ex.extract(new URL(url), { ...ctx, http: {
+        // Preserve the mock's request() (client_id probes etc.); only the text
+        // fetch is overridden with this call's canned response. Both record URLs.
+        ...(ctx.http as unknown as Record<string, unknown>),
         text: async (u: string) => {
           requests.push(u);
           return { text: response.text, finalUrl: response.finalUrl ?? u, status: response.status ?? 200 };
@@ -184,6 +187,8 @@ export function testPlugin(plugin: PluginLike, options: TestPluginOptions = {}) 
       const ex = plugin.extractors![0] as { extract: (u: URL, c: unknown) => Promise<unknown> };
       try {
         await ex.extract(new URL(url), { ...ctx, http: {
+          // Same merge as extract(): keep request(), override text() only.
+          ...(ctx.http as unknown as Record<string, unknown>),
           text: async (u: string) => ({ text: response.text, finalUrl: response.finalUrl ?? u, status: response.status ?? 200 }),
         } } as unknown as CtxLike);
       } catch (e) {
