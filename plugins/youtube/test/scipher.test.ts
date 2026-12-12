@@ -64,7 +64,15 @@ test("signatureCipher formats get s + n deciphered end-to-end", async () => {
 
   const ex = plugin.extractors![0];
   const info = (await ex.extract(new URL("https://www.youtube.com/watch?v=abc123"), {
-    http: { async text() { return { text: html, finalUrl: "https://www.youtube.com/watch?v=abc123" }; } },
+    http: { async text(u: string) {
+      // Batch B routes the player-JS fetch through ctx.http.text — the mock must
+      // serve the player payload for player URLs, not the page HTML.
+      if (typeof u === "string" && u.includes("/s/player/")) {
+        if (u.includes("deadbeef")) return { text: "not found", finalUrl: u, status: 404 };
+        return { text: PLAYER_JS, finalUrl: u, status: 200 };
+      }
+      return { text: html, finalUrl: "https://www.youtube.com/watch?v=abc123" };
+    } },
     log: { debug() {}, info() {}, warn() {} },
   } as never)) as { formats: Array<{ url: string }> };
 

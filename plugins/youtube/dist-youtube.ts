@@ -1426,10 +1426,11 @@ function loadSolver(): NonNullable<typeof solverState> {
 }
 
 /** Fetch the player JS (absolute URLs pass through; relative paths join onto www.youtube.com). */
-async function fetchPlayerJs(playerUrl: string, signal?: AbortSignal): Promise<string> {
+async function fetchPlayerJs(playerUrl: string, signal?: AbortSignal, fetchText?: PlayerFetcher): Promise<string> {
   if (playerUrl.startsWith("data:")) {
     return Buffer.from(playerUrl.split(",")[1] ?? "", "base64").toString("utf8");
   }
+  if (fetchText) return await fetchText(playerUrl, signal);
   const target = playerUrl.startsWith("http") ? playerUrl : `https://www.youtube.com${playerUrl}`;
   const res = await fetch(target, {
     headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36" },
@@ -1439,13 +1440,16 @@ async function fetchPlayerJs(playerUrl: string, signal?: AbortSignal): Promise<s
   return await res.text();
 }
 
+/** Injected player-JS fetcher so callers can route through core HTTP policy (mockable, redirect/UA rules). */
+export type PlayerFetcher = (url: string, signal?: AbortSignal) => Promise<string>;
+
 /**
  * Solve a batch of n challenges OR s signatures for a given player URL.
  * kind: "n" for the n-parameter challenge, "sig" for the s signature.
  * Returns a Map<challenge, solved>. Throws on hard failure — caller decides
  * whether to skip those formats or error out.
  */
-export async function solveChallenges(challenges: string[], playerUrl: string, kind: "n" | "sig", signal?: AbortSignal): Promise<Map<string, string>> {
+export async function solveChallenges(challenges: string[], playerUrl: string, kind: "n" | "sig", signal?: AbortSignal, fetchText?: PlayerFetcher): Promise<Map<string, string>> {
   const unique = [...new Set(challenges)];
   const state = loadSolver();
 
@@ -1460,7 +1464,7 @@ export async function solveChallenges(challenges: string[], playerUrl: string, k
   if (pending.length === 0) return out;
 
   // Preprocess the player once per player URL (the solver handles this via type:'player').
-  const playerJs = await fetchPlayerJs(playerUrl, signal);
+  const playerJs = await fetchPlayerJs(playerUrl, signal, fetchText);
   const result = state.jsc({
     type: "player",
     player: playerJs,
@@ -1484,8 +1488,8 @@ export async function solveChallenges(challenges: string[], playerUrl: string, k
 }
 
 /** Back-compat: n-challenge solving. */
-export const solveNChallenges = (challenges: string[], playerUrl: string, signal?: AbortSignal) =>
-  solveChallenges(challenges, playerUrl, "n", signal);
+export const solveNChallenges = (challenges: string[], playerUrl: string, signal?: AbortSignal, fetchText?: PlayerFetcher) =>
+  solveChallenges(challenges, playerUrl, "n", signal, fetchText);
 
 /** True when the URL carries an enciphered n challenge. */
 export function encipheredN(u: string): string | undefined {
@@ -1501,7 +1505,7 @@ export function applyN(u: string, solved: string): string {
 }
 
 
-import { definePlugin, TidepullError, type Info } from "@boy-offi9-inc/tidepull";
+import { definePlugin, TidepullError, codedError, type Info } from "@boy-offi9-inc/tidepull";
 
 /** Extracts stream URLs from public YouTube video pages.
  *
@@ -1513,7 +1517,7 @@ import { definePlugin, TidepullError, type Info } from "@boy-offi9-inc/tidepull"
  *  clear error instead of pretending (see README).
  */
 export default definePlugin({
-  version: "0.3.5",
+  version: "0.3.9",
   npmPackage: "@boy-offi9-inc/tidepull-plugin-youtube",
   name: "youtube",
   apiVersion: 1,
@@ -1532,17 +1536,19 @@ export default definePlugin({
 
         const player = playerResponse(html);
         if (!player) {
-          throw new TidepullError(
+          throw codedError(
+            "EXTRACTOR_BROKEN",
             "No player response embedded in the YouTube page. This usually means a consent wall, " +
-            "an age gate, or YouTube serving a bot check to this IP. The plugin does not bypass those — " +
-            "report persistent failures at https://github.com/boy-offi9-inc/tidepull-plugins/issues",
+            "an age gate, or YouTube serving a bot check to this IP. The plugin does not bypass those.",
+            "Report persistent failures at https://github.com/boy-offi9-inc/tidepull-plugins/issues",
           );
         }
         if (player.playabilityStatus?.status === "LOGIN_REQUIRED") {
-          throw new TidepullError(
+          throw codedError(
+            "AUTH_REQUIRED",
             `YouTube is gating this video behind a login/bot check (reason: ${player.playabilityStatus?.reason ?? "LOGIN_REQUIRED"}). ` +
-            "The plugin does not bypass bot walls, PO tokens or OAuth — see the README. " +
-            "Report persistent failures at https://github.com/boy-offi9-inc/tidepull-plugins/issues",
+            "The plugin does not bypass bot walls, PO tokens or OAuth — see the README.",
+            "Pass cookies.txt from a signed-in browser session (tidepull --cookies <file>), or report persistent failures at https://github.com/boy-offi9-inc/tidepull-plugins/issues",
           );
         }
 
@@ -1598,7 +1604,8 @@ export default definePlugin({
         }
         if (raw.some((r) => r.n) && playerUrl) {
           try {
-            const solved = await solveNChallenges(raw.filter((r) => r.n).map((r) => r.n!), playerUrl, ctx.signal);
+            const solved = await solveNChallenges(raw.filter((r) => r.n).map((r) => r.n!), playerUrl, ctx.signal, (u, sig) =>
+                ctx.http.text(u, { headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36" }, signal: sig ?? ctx.signal }).then((p) => p.text));
             for (const r of raw) {
               if (r.n && solved.has(r.n)) {
                 r.f = { ...r.f, url: applyN(r.f.url, solved.get(r.n)!) };
@@ -1635,9 +1642,11 @@ export default definePlugin({
         }
 
         if (formats.length === 0) {
-          throw new TidepullError(
+          throw codedError(
+            "EXTRACTOR_BROKEN",
             "No downloadable stream found: every format YouTube served is enciphered and could not be " +
-            "deciphered (player rotation or no player URL), or the video has none. See the README.",
+            "deciphered (player rotation or no player URL), or the video has none.",
+            "Update the plugin (npm update @boy-offi9-inc/tidepull-plugin-youtube) or see the README",
           );
         }
 
@@ -1745,16 +1754,13 @@ function balancedJson(html: string, start: number): string {
 
 /** YouTube's `n` challenge: ciphered when the parameter is long and random-looking
  *  (short `n` values like `shortQ` are a handful of chars; challenges are 16+). */
-function isEncipheredN(u: string): boolean {
-  const n = new URL(u).searchParams.get("n") ?? "";
-  return n.length > 12;
-}
-
 function addFormat(formats: Info["formats"], f: any): void {
   const url = String(f.url);
   if (formats.some((x) => x.url === url)) return;
   const mime = String(f.mimeType ?? "");
-  const container = /container=(\w+)/.exec(mime)?.[1]?.toLowerCase() ?? extFromUrl(url) ?? "mp4";
+  // The old /container=(\w+)/ never matched a real mimeType ("video/webm; codecs=...")
+  // so every format got ext "mp4". Parse the MIME subtype instead (B3).
+  const container = /^(?:video|audio)\/([\w0-9-]+)/.exec(mime)?.[1]?.toLowerCase() ?? extFromUrl(url) ?? "mp4";
   const codecs = /codecs="([^"]+)"/.exec(mime)?.[1] ?? String(f.codecs ?? "");
   const hasVideo = f.width !== undefined || /video\//.test(mime);
   const hasAudio = f.audioQuality !== undefined || /audio\//.test(mime);
@@ -1771,7 +1777,6 @@ function addFormat(formats: Info["formats"], f: any): void {
     acodec: /mp4a/.test(codecs) ? "mp4a" : /opus/.test(codecs) ? "opus" : hasAudio ? "unknown" : hasVideo ? "none" : "unknown",
     ...(f.bitrate ? { tbr: Math.round(Number(f.bitrate) / 1000) } : {}),
     ...(f.averageBitrate ? { tbr: Math.round(Number(f.averageBitrate) / 1000) } : {}),
-    ...(f.audioSampleRate ? { abr: Math.round(Number(f.audioSampleRate) / 1000) } : {}),
     format_note: String(f.qualityLabel ?? f.audioQuality ?? "unknown"),
   });
 }

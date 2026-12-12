@@ -7,9 +7,15 @@ import { fileURLToPath } from "node:url";
 
 const yt = fileURLToPath(new URL("../", import.meta.url));
 
+// node_modules may be plugin-local OR hoisted to the workspace root (npm workspaces).
+import { existsSync } from "node:fs";
+const modDir = existsSync(yt + "node_modules/meriyah/dist/meriyah.min.mjs")
+  ? yt
+  : fileURLToPath(new URL("../../", new URL("file://" + yt)));
+
 const esc = (s) => s.replace(/\\/g, "\\\\").replace(/`/g, "\\`").replace(/\$\{/g, "\\${");
 
-const meriyahSrc = readFileSync(yt + "node_modules/meriyah/dist/meriyah.min.mjs", "utf8");
+const meriyahSrc = readFileSync(modDir + "node_modules/meriyah/dist/meriyah.min.mjs", "utf8");
 const solver = readFileSync(yt + "solver-source.ts", "utf8");
 // solver-source.ts holds the raw JS with `\` -> \` and `$` -> \$ template escapes; unescape to recover the real JS.
 const solverRaw = /SOLVER_SOURCE = `([\s\S]*)`;\s*$/.exec(solver)[1]
@@ -25,9 +31,9 @@ const nsigSrc = readFileSync(yt + "nsig.ts", "utf8");
 // (meriyah parses, astring's own generate() prints — comments never enter the
 // ESTree AST). Keeps the shipped bundle free of astring's dev commentary;
 // license notices live in the bundle header below.
-const { parseModule } = await import(yt + "node_modules/meriyah/dist/meriyah.mjs");
-const { generate } = await import(yt + "node_modules/astring/dist/astring.mjs");
-const astringSrc = readFileSync(yt + "node_modules/astring/dist/astring.mjs", "utf8");
+const { parseModule } = await import(modDir + "node_modules/meriyah/dist/meriyah.mjs");
+const { generate } = await import(modDir + "node_modules/astring/dist/astring.mjs");
+const astringSrc = readFileSync(modDir + "node_modules/astring/dist/astring.mjs", "utf8");
 let astringBody = generate(parseModule(astringSrc));
 astringBody = astringBody.replace(/^export (const|function|let) /gm, "$1 ");
 astringBody = astringBody.replace(/export \{[^}]*\};?\s*$/, "");
