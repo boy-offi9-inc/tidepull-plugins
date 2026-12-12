@@ -1517,7 +1517,7 @@ import { definePlugin, TidepullError, codedError, type Info } from "@boy-offi9-i
  *  clear error instead of pretending (see README).
  */
 export default definePlugin({
-  version: "0.3.9",
+  version: "0.3.10",
   npmPackage: "@boy-offi9-inc/tidepull-plugin-youtube",
   name: "youtube",
   apiVersion: 1,
@@ -1530,7 +1530,7 @@ export default definePlugin({
         // Send a real browser UA: YouTube serves bot-ish UAs a stripped mweb page whose
         // player response has no streaming data at all.
         const page = await ctx.http.text(canonical.href, {
-          headers: { "user-agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36", "accept-language": "en" },
+          headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", "accept-language": "en" },
         });
         const html = page.text;
 
