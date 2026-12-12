@@ -11,7 +11,7 @@ import { solveNChallenges, solveChallenges, encipheredN, applyN } from "./nsig.t
  *  clear error instead of pretending (see README).
  */
 export default definePlugin({
-  version: "0.3.10",
+  version: "0.4.0",
   npmPackage: "@boy-offi9-inc/tidepull-plugin-youtube",
   name: "youtube",
   apiVersion: 1,
@@ -135,11 +135,49 @@ export default definePlugin({
           }
         }
 
+        // Tier 2: the watch page may serve only skeleton formats (no url, no
+        // signatureCipher — Dec 2026 layout). The media URLs then come from the
+        // public innertube /player endpoint (same public API yt-dlp uses — no
+        // bot-wall bypass, no PO-token forgery).
+        if (formats.length === 0) {
+          try {
+            const it = await innertubePlayer(ctx, videoId);
+            if (it.status === "LOGIN_REQUIRED") {
+              throw codedError(
+                "AUTH_REQUIRED",
+                `YouTube is gating this video behind a login/bot check (reason: ${it.reason ?? "LOGIN_REQUIRED"}). The plugin does not bypass bot walls.`,
+                "Pass cookies.txt from a signed-in browser session (tidepull --cookies <file>), or report persistent failures at https://github.com/boy-offi9-inc/tidepull-plugins/issues",
+              );
+            }
+            for (const f of [...(it.formats ?? []), ...(it.adaptiveFormats ?? [])]) {
+              if (typeof f.url === "string" && f.url) addFormat(formats, f);
+            }
+            for (const key of ["dashManifestUrl", "hlsManifestUrl"] as const) {
+              const manifest = it[key];
+              if (typeof manifest === "string") {
+                formats.push({
+                  format_id: key === "dashManifestUrl" ? "yt-dash-manifest" : "yt-hls-manifest",
+                  url: manifest,
+                  ext: key === "dashManifestUrl" ? "mpd" : "m3u8",
+                  protocol: key === "dashManifestUrl" ? "dash" : "hls",
+                  vcodec: "unknown",
+                  acodec: "unknown",
+                  format_note: key === "dashManifestUrl" ? "manifest-dash" : "manifest-hls",
+                });
+              }
+            }
+            ctx.log.debug(`innertube tier-2: ${formats.length} format(s)`);
+          } catch (e) {
+            // fall through to the honest tier-1 failure unless it IS the coded error
+            if (e instanceof Error && e.name === "TidepullError" && typeof (e as any).code === "string") throw e;
+            ctx.log.debug(`innertube tier-2 failed: ${e instanceof Error ? e.message : String(e)}`);
+          }
+        }
+
         if (formats.length === 0) {
           throw codedError(
             "EXTRACTOR_BROKEN",
-            "No downloadable stream found: every format YouTube served is enciphered and could not be " +
-            "deciphered (player rotation or no player URL), or the video has none.",
+            "No downloadable stream found: the page served skeleton formats (no media URLs) and the innertube fallback did not yield any either.",
             "Update the plugin (npm update @boy-offi9-inc/tidepull-plugin-youtube) or see the README",
           );
         }
@@ -185,6 +223,39 @@ function canonicalUrl(url: URL): URL {
     return out;
   }
   return url;
+}
+
+/** Public innertube /player request (ANDROID client returns plain-url formats). Tier 2 of the youtube extractor. */
+async function innertubePlayer(ctx: { http: { request(u: string, i?: unknown): Promise<{ text(): Promise<string>; status: number }> } }, videoId: string): Promise<{
+  status?: string; reason?: string; formats?: any[]; adaptiveFormats?: any[]; dashManifestUrl?: string; hlsManifestUrl?: string;
+}> {
+  const res = await ctx.http.request("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "user-agent": "com.google.android.youtube/19.09.37 (Linux; U; Android 11) gzip",
+      "x-youtube-client-name": "3",
+      "x-youtube-client-version": "19.09.37",
+    },
+    body: JSON.stringify({
+      context: { client: { clientName: "ANDROID", clientVersion: "19.09.37", androidSdkVersion: 30, hl: "en", gl: "US" } },
+      videoId,
+      contentCheckOk: true,
+      racyCheckOk: true,
+    }),
+  });
+  const j = JSON.parse(await res.text()) as {
+    playabilityStatus?: { status?: string; reason?: string };
+    streamingData?: { formats?: any[]; adaptiveFormats?: any[]; dashManifestUrl?: string; hlsManifestUrl?: string };
+  };
+  return {
+    status: j.playabilityStatus?.status,
+    reason: j.playabilityStatus?.reason,
+    formats: j.streamingData?.formats,
+    adaptiveFormats: j.streamingData?.adaptiveFormats,
+    dashManifestUrl: j.streamingData?.dashManifestUrl,
+    hlsManifestUrl: j.streamingData?.hlsManifestUrl,
+  };
 }
 
 /** Locate the player JS URL: "js":"/s/player/<id>/..." in the page (ytcfg or player response). */
