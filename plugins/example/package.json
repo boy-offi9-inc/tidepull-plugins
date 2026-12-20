@@ -1,6 +1,6 @@
 {
   "name": "@boy-offi9-inc/tidepull-plugin-example",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "type": "module",
   "description": "Example Tidepull plugin: extracts direct media URLs from og:video / og:audio metas, JSON-LD VideoObject/AudioObject, or a bare <video src> tag. Serves as a documented starting template.",
   "license": "MIT",
