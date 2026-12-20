@@ -1,6 +1,6 @@
 {
   "name": "@boy-offi9-inc/tidepull-plugins",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "type": "module",
   "description": "Meta-package for Tidepull's official plugins \u2014 one import, factory functions, chainable .use(). For library embedders; CLI users get plugins via `tidepull plugin install`.",
   "license": "MIT",
@@ -26,7 +26,8 @@
     "@boy-offi9-inc/tidepull": ">=0.14.0 <1.0.0",
     "@boy-offi9-inc/tidepull-plugin-example": ">=0.1.0 <1.0.0",
     "@boy-offi9-inc/tidepull-plugin-soundcloud": ">=0.2.0 <1.0.0",
-    "@boy-offi9-inc/tidepull-plugin-youtube": ">=0.3.0 <1.0.0"
+    "@boy-offi9-inc/tidepull-plugin-youtube": ">=0.3.0 <1.0.0",
+    "@boy-offi9-inc/tidepull-plugin-tiktok": ">=0.2.0 <1.0.0"
   },
   "devDependencies": {
     "@boy-offi9-inc/tidepull": "^0.24.0",
