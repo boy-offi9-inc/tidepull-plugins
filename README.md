@@ -79,11 +79,11 @@ shipped yet.
 
 ```
 plugins/
-  example/              @boy-offi9-inc/tidepull-plugin-example 0.1.3
-  tiktok/               @boy-offi9-inc/tidepull-plugin-tiktok 0.2.0
-  soundcloud/           @boy-offi9-inc/tidepull-plugin-soundcloud 0.2.7
-  youtube/              @boy-offi9-inc/tidepull-plugin-youtube 0.3.7
-  bundle/               @boy-offi9-inc/tidepull-plugins 0.1.0 (meta-package)
+  example/              @boy-offi9-inc/tidepull-plugin-example 0.2.0
+  tiktok/               @boy-offi9-inc/tidepull-plugin-tiktok 0.2.1
+  soundcloud/           @boy-offi9-inc/tidepull-plugin-soundcloud 0.2.8
+  youtube/              @boy-offi9-inc/tidepull-plugin-youtube 0.4.0
+  bundle/               @boy-offi9-inc/tidepull-plugins 0.2.2 (meta-package)
 helpers/                @boy-offi9-inc/tidepull-helpers
   src/                  Media-format parsing utilities for plugin authors
                         (parseM3u8 — incl. fMP4 EXT-X-MAP + quote-aware tag
