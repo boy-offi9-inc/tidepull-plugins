@@ -65,7 +65,7 @@ function bestPost(data: PostData): PostData | undefined {
 function formatsFromHtml(html: string | undefined): { formats: Format[] } | undefined {
   if (!html || !/<[a-z!]/.test(html)) return undefined;
   // shreddit embeds stream URLs inside HTML-escaped JSON (&quot;...) — normalize first
-  html = html.replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/\\u0026/g, "&");
+  html = html.replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/\\u0026/g, "&").replace(/\\u0022/g, '"').replace(/\\u0027/g, "'");
   const attr = (names: string, re: RegExp): string | undefined => {
     const m = new RegExp(`(?:${names})\\s*=\\s*"([^"]+)"`, "i").exec(html) ?? re.exec(html);
     if (!m) return undefined;
@@ -79,6 +79,47 @@ function formatsFromHtml(html: string | undefined): { formats: Format[] } | unde
   if (dash) formats.push({ format_id: "reddit-dash", url: dash, ext: "mpd", protocol: "dash", vcodec: "unknown", acodec: "unknown", format_note: "manifest-dash" });
   if (fallback) formats.push({ format_id: "reddit-video", url: fallback, ext: "mp4", protocol: "https", vcodec: "unknown", acodec: "none", format_note: "video only" });
   return { formats };
+}
+
+/**
+ * A master playlist (#EXT-X-STREAM-INF) can't be handed to core as a format
+ * URL (it expects a media playlist) — expand it into per-variant formats.
+ */
+async function expandHlsMaster(ctx: Ctx, formats: Format[]): Promise<Format[]> {
+  const out: Format[] = [];
+  for (const f of formats) {
+    if (f.protocol !== "hls" || typeof f.url !== "string") { out.push(f); continue; }
+    let body: string | undefined;
+    try {
+      body = (await ctx.http.text(f.url, { headers: { "user-agent": UA } })).text;
+    } catch {
+      out.push(f); // leave it — core's error will be the honest one
+      continue;
+    }
+    if (!body.includes("#EXT-X-STREAM-INF")) { out.push(f); continue; }
+    const lines = body.split("\n");
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].trim();
+      if (!line.startsWith("#EXT-X-STREAM-INF")) continue;
+      const bw = /BANDWIDTH=(\d+)/.exec(line)?.[1];
+      const res = /RESOLUTION=(\d+x\d+)/.exec(line)?.[1];
+      const uri = lines.slice(i + 1).find((l) => l.trim() && !l.startsWith("#"))?.trim();
+      if (!uri || !bw) continue;
+      let resolved: string;
+      try { resolved = new URL(uri, f.url).href; } catch { continue; }
+      out.push({
+        format_id: `reddit-hls-${bw}`,
+        url: resolved,
+        ext: "m3u8",
+        protocol: "hls",
+        vcodec: "unknown",
+        acodec: "unknown",
+        ...(res ? { resolution: res } : {}),
+        format_note: "manifest-hls",
+      });
+    }
+  }
+  return out;
 }
 
 function formatsFrom(data: PostData): { formats: Format[]; hlsAudio: boolean } {
@@ -136,7 +177,7 @@ function buildInfo(webpage: string, id: string, title: string | undefined, forma
 }
 
 export default definePlugin({
-  version: "0.1.7",
+  version: "0.1.8",
   npmPackage: "@boy-offi9-inc/tidepull-plugin-reddit",
   name: "reddit",
   apiVersion: 1,
@@ -198,7 +239,7 @@ export default definePlugin({
         const htmlFormats = formatsFromHtml(html);
         if (htmlFormats?.formats.length) {
           const title = asString(html!.match(/<shreddit-post[^>]*\bpost-title="([^"]+)"/)?.[1]);
-          return buildInfo(url.href, pid, title, htmlFormats.formats);
+          return buildInfo(url.href, pid, title, await expandHlsMaster(ctx, htmlFormats.formats));
         }
         // reddit's bot wall hits some carrier IPs on www.reddit.com but not the
         // old.reddit / api.reddit front doors — try each in turn
@@ -223,7 +264,7 @@ export default definePlugin({
             if (fromPage?.formats.length) {
               ctx.log.debug(`reddit door ${new URL(jsonUrl).host}: parsed streams from the HTML page`);
               const title = asString(body.match(/<title[^>]*>([^<]+)/)?.[1])?.replace(/\s*:\s*r\/\S+.*$/i, "");
-              return buildInfo(url.href, pid, title, fromPage.formats);
+              return buildInfo(url.href, pid, title, await expandHlsMaster(ctx, fromPage.formats));
             }
           } catch (e) {
             ctx.log.debug(`reddit door ${new URL(jsonUrl).host}: ${e instanceof Error ? e.message : "failed"}`);
@@ -235,7 +276,7 @@ export default definePlugin({
           const retryFormats = formatsFromHtml(html);
           if (retryFormats?.formats.length) {
             const title = asString(html!.match(/<shreddit-post[^>]*\bpost-title="([^"]+)"/)?.[1]);
-            return buildInfo(url.href, pid, title, retryFormats.formats);
+            return buildInfo(url.href, pid, title, await expandHlsMaster(ctx, retryFormats.formats));
           }
           throw codedError(
             "UPSTREAM_FAILED",
@@ -268,7 +309,8 @@ export default definePlugin({
         const withMedia = bestPost(post)!;
         const rv = withMedia.media!.reddit_video!;
         const { formats } = formatsFrom(withMedia);
-        if (!formats.length) {
+        const expanded = await expandHlsMaster(ctx, formats);
+        if (!expanded.length) {
           throw codedError("EXTRACTOR_BROKEN", "Reddit returned video metadata without any usable stream URLs.");
         }
         // id guard: the URL's post id must match the returned data (hostile or
@@ -284,7 +326,7 @@ export default definePlugin({
           id: dataId ?? pid,
           title: asString(post.title) ?? `reddit-${pid}`,
           extractor: "reddit",
-          formats,
+          formats: expanded,
           webpage_url: url.href,
         } as unknown as Info;
       },

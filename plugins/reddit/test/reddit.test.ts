@@ -61,14 +61,16 @@ test("crossposts resolve to the parent's media", async () => {
 });
 
 test("slug and query are stripped before the .json call", async () => {
-  let requested = "";
+  const requested: string[] = [];
   const c = {
-    http: { text: async (u: string) => { requested = u; return { text: POST(RV), finalUrl: u, status: 200 }; } },
+    http: { text: async (u: string) => { requested.push(u); return { text: POST(RV), finalUrl: u, status: 200 }; } },
     log: { debug() {}, info() {}, warn() {}, error() {} },
   } as never;
   await extractor.extract(new URL("https://www.reddit.com/r/videos/comments/9x5t81/some_slug_here/?utm=x"), c);
-  assert.equal(new URL(requested).pathname, "/r/videos/comments/9x5t81.json");
-  assert.equal(new URL(requested).search, "?limit=1");
+  const jsonCall = requested.find((u) => u.includes(".json"));
+  assert.ok(jsonCall, "a .json door was called");
+  assert.equal(new URL(jsonCall!).pathname, "/r/videos/comments/9x5t81.json");
+  assert.equal(new URL(jsonCall!).search, "?limit=1");
 });
 
 test("api error payloads surface as UPSTREAM_FAILED, not a parse crash", async () => {
@@ -97,22 +99,24 @@ test("www blocked but old.reddit answers — fallback chain wins", async () => {
     log: { debug() {}, info() {}, warn() {}, error() {} },
   } as never;
   const info = (await extractor.extract(new URL("https://www.reddit.com/r/videos/comments/9x5t81/x/"), c)) as unknown as Info;
-  assert.deepEqual(attempts.map((u) => new URL(u).host), ["www.reddit.com", "www.reddit.com", "www.reddit.com", "old.reddit.com"]);
+  const redditDoors = attempts.filter((u) => /reddit\.com/.test(u));
+  assert.deepEqual(redditDoors.map((u) => new URL(u).host), ["www.reddit.com", "www.reddit.com", "www.reddit.com", "old.reddit.com"]);
   assert.ok(info.formats.some((f) => f.format_id === "reddit-hls"));
 });
 
 test("svc shreddit HTML carries the streams — json doors never called", async () => {
   const requested: string[] = [];
   const html = `<html><shreddit-post post-title="Warm clip"><shreddit-media hls-url="https://v.redd.it/9x5t81/HLSPlaylist.m3u8?a=1&amp;b=2" dash-url="https://v.redd.it/9x5t81/DASHPlaylist.mpd?a=1" fallback-url="https://v.redd.it/9x5t81/DASH_720.mp4?source=fallback"></shreddit-media></shreddit-post></html>`;
+  const master = "#EXTM3U";
   const c = {
     http: { text: async (u: string) => {
       requested.push(u);
-      return { text: u.includes("svc/shreddit") ? html : "<html>Blocked</html>", finalUrl: u, status: 200 };
+      return { text: u.includes("svc/shreddit") ? html : (u.includes("HLSPlaylist") ? master : "<html>Blocked</html>"), finalUrl: u, status: 200 };
     } },
     log: { debug() {}, info() {}, warn() {}, error() {} },
   } as never;
   const info = (await extractor.extract(new URL("https://www.reddit.com/r/videos/comments/9x5t81/x/"), c)) as unknown as Info;
-  assert.equal(requested.length, 2, "svc warm-up + www page door");
+  assert.equal(requested.length, 3, "svc warm-up + www page + master manifest fetch");
   assert.equal(info.title, "Warm clip");
   assert.deepEqual(info.formats.map((f: { format_id: string }) => f.format_id), ["reddit-hls", "reddit-dash", "reddit-video"]);
   assert.ok(!info.formats[0].url.includes("&amp;"), "HTML entities unescaped");
@@ -146,6 +150,26 @@ test("escaped-JSON stream urls inside the shreddit page are parsed", async () =>
   const hls = info.formats.find((f: { format_id: string }) => f.format_id === "reddit-hls");
   assert.ok(hls, "hls found in escaped json");
   assert.ok(hls.url.includes("&a=1"), "u0026 unescaped");
+});
+
+
+test("a master playlist is expanded into per-variant formats", async () => {
+  const master = `#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=522000,RESOLUTION=640x360\nmedia_360.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1200000,RESOLUTION=1280x720\nmedia_720.m3u8`;
+  const c = {
+    http: { text: async (u: string) => {
+      if (u.includes("svc/shreddit")) return { text: '<html><shreddit-post post-title="M"></shreddit-post></html>', finalUrl: u, status: 200 };
+      if (u.endsWith("media_360.m3u8") || u.endsWith("media_720.m3u8")) throw new Error("nope");
+      if (u.includes("HLSPlaylist")) return { text: master, finalUrl: u, status: 200 };
+      const page = '<html>\\u0022https://v.redd.it/9x5t81/HLSPlaylist.m3u8?a=1\\u0022</html>';
+      return { text: u.includes(".json") ? "<html>Blocked</html>" : page, finalUrl: u, status: 200 };
+    } },
+    log: { debug() {}, info() {}, warn() {}, error() {} },
+  } as never;
+  const info = (await extractor.extract(new URL("https://www.reddit.com/r/videos/comments/9x5t81/x/"), c)) as unknown as Info;
+  const ids = info.formats.map((f: { format_id: string }) => f.format_id);
+  assert.deepEqual(ids, ["reddit-hls-522000", "reddit-hls-1200000"]);
+  assert.ok(info.formats[0].url.endsWith("media_360.m3u8"), "variant url resolved against the master base");
+  assert.equal((info.formats.find((f: {format_id:string})=>f.format_id==="reddit-hls-1200000") as unknown as { resolution?: string })?.resolution, "1280x720");
 });
 
 test("id mismatch between URL and returned data is refused", async () => {
