@@ -1,0 +1,35 @@
+{
+  "name": "@boy-offi9-inc/tidepull-plugin-reddit",
+  "version": "0.1.0",
+  "description": "Tidepull plugin: Reddit v.redd.it video pages via the public .json API",
+  "main": "index.ts",
+  "type": "module",
+  "license": "MIT",
+  "author": "Anvil",
+  "files": [
+    "index.ts",
+    "README.md"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"test/**/*.test.ts\""
+  },
+  "keywords": [
+    "downloader",
+    "media-downloader",
+    "plugin",
+    "reddit",
+    "tidepull",
+    "tidepull-plugin",
+    "video",
+    "video-downloader"
+  ],
+  "peerDependencies": {
+    "@boy-offi9-inc/tidepull": ">=0.26.0 <1.0.0"
+  },
+  "devDependencies": {
+    "@boy-offi9-inc/tidepull": "^0.26.0",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.8.0"
+  }
+}

@@ -1,0 +1,105 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import plugin from "../index.ts";
+import type { Info } from "@boy-offi9-inc/tidepull";
+
+const extractor = plugin.extractors![0];
+
+const POST = (video: unknown, id = "9x5t81") => JSON.stringify([
+  { data: { children: [{ data: { id, title: "Test clip", is_video: true, media: { reddit_video: video } } }] } },
+  { data: { children: [] } },
+]);
+
+const RV = {
+  fallback_url: "https://v.redd.it/9x5t81/DASH_720.mp4?source=fallback",
+  hls_url: "https://v.redd.it/9x5t81/HLSPlaylist.m3u8?a=1",
+  dash_url: "https://v.redd.it/9x5t81/DASHPlaylist.mpd?a=1",
+  has_audio: true,
+};
+
+const ctx = (body: string) => ({
+  http: { text: async () => ({ text: body, finalUrl: "https://www.reddit.com/r/videos/comments/9x5t81/x/", status: 200 }) },
+  log: { debug() {}, info() {}, warn() {}, error() {} },
+}) as never;
+
+test("suitable matches reddit post urls, not the rest of the internet", () => {
+  assert.ok(extractor.suitable!(new URL("https://www.reddit.com/r/videos/comments/9x5t81/a_clip/")));
+  assert.ok(extractor.suitable!(new URL("https://old.reddit.com/comments/9x5t81")));
+  assert.ok(extractor.suitable!(new URL("https://v.redd.it/9x5t81")));
+  assert.ok(!extractor.suitable!(new URL("https://www.reddit.com/r/videos/")));
+  assert.ok(!extractor.suitable!(new URL("https://example.com/comments/9x5t81")));
+});
+
+test("video post yields hls, dash and video-only formats", async () => {
+  const info = (await extractor.extract(new URL("https://www.reddit.com/r/videos/comments/9x5t81/a_clip/"), ctx(POST(RV)))) as unknown as Info;
+  const ids = info.formats.map((f: { format_id: string }) => f.format_id);
+  assert.deepEqual(ids, ["reddit-hls", "reddit-dash", "reddit-video"]);
+  const videoOnly = info.formats.find((f: { format_id: string }) => f.format_id === "reddit-video")!;
+  assert.equal(videoOnly.acodec, "none", "fallback video has no audio track");
+});
+
+test("crossposts resolve to the parent's media", async () => {
+  const body = JSON.stringify([
+    {
+      data: {
+        children: [
+          {
+            data: {
+              id: "abc123",
+              title: "cross",
+              crosspost_parent_list: [{ id: "9x5t81", media: { reddit_video: RV } }],
+            },
+          },
+        ],
+      },
+    },
+    { data: { children: [] } },
+  ]);
+  const info = (await extractor.extract(new URL("https://www.reddit.com/r/videos/comments/abc123/x/"), ctx(body))) as unknown as Info;
+  assert.equal(info.id, "9x5t81");
+  assert.ok(info.formats.some((f: { format_id: string }) => f.format_id === "reddit-hls"));
+});
+
+test("slug and query are stripped before the .json call", async () => {
+  let requested = "";
+  const c = {
+    http: { text: async (u: string) => { requested = u; return { text: POST(RV), finalUrl: u, status: 200 }; } },
+    log: { debug() {}, info() {}, warn() {}, error() {} },
+  } as never;
+  await extractor.extract(new URL("https://www.reddit.com/r/videos/comments/9x5t81/some_slug_here/?utm=x"), c);
+  assert.equal(new URL(requested).pathname, "/r/videos/comments/9x5t81.json");
+  assert.equal(new URL(requested).search, "?limit=1");
+});
+
+test("api error payloads surface as UPSTREAM_FAILED, not a parse crash", async () => {
+  await assert.rejects(
+    extractor.extract(new URL("https://www.reddit.com/r/x/comments/bad123/x/"), ctx(JSON.stringify({ error: 404, message: "Not Found" }))),
+    (e: { code?: string }) => e.code === "UPSTREAM_FAILED",
+  );
+});
+
+test("html garbage (blocked page) throws honest EXTRACTOR_BROKEN", async () => {
+  await assert.rejects(
+    extractor.extract(new URL("https://www.reddit.com/r/x/comments/bad123/x/"), ctx("<html>Blocked</html>")),
+    (e: { code?: string }) => e.code === "EXTRACTOR_BROKEN",
+  );
+});
+
+test("id mismatch between URL and returned data is refused", async () => {
+  const body = POST(RV, "other123");
+  await assert.rejects(
+    extractor.extract(new URL("https://www.reddit.com/r/videos/comments/9x5t81/x/"), ctx(body)),
+    (e: { code?: string }) => e.code === "EXTRACTOR_BROKEN",
+  );
+});
+
+test("gallery/image posts are honest UNSUPPORTED-style broken, not a fake success", async () => {
+  const body = JSON.stringify([
+    { data: { children: [{ data: { id: "g4ll3ry", title: "pics", is_gallery: true, media: null } }] } },
+    { data: { children: [] } },
+  ]);
+  await assert.rejects(
+    extractor.extract(new URL("https://www.reddit.com/r/pics/comments/g4ll3ry/x/"), ctx(body)),
+    (e: { code?: string }) => e.code === "EXTRACTOR_BROKEN",
+  );
+});
