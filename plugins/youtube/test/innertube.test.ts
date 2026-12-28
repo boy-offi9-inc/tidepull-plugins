@@ -33,16 +33,20 @@ const INNER_MOCK = {
           { itag: 137, mimeType: "video/mp4", bitrate: 2, quality: "1080p", width: 1920, height: 1080, url: "https://cf.example/fhd.mp4?n=short" },
           { itag: 140, mimeType: "audio/mp4", bitrate: 3, quality: "tiny", url: "https://cf.example/audio.mp4?n=short" },
         ],
+        hlsManifestUrl: "https://cf.example/master.m3u8",
       },
     }),
   }),
   text: async () => ({ text: SKELETON_HTML, finalUrl: VIDEO_URL, status: 200 }),
 };
 
-test("skeleton page falls back to innertube tier-2 and yields url formats", async () => {
+test("skeleton page falls back to innertube tier-2: manifest wins over PO-gated direct urls", async () => {
   const info = (await extractor.extract(new URL(VIDEO_URL), { http: INNER_MOCK, log: { debug() {}, info() {}, warn() {} } } as never)) as { formats: Array<{ format_id: string; url: string }> };
-  assert.ok(info.formats.length >= 2, `expected >=2 formats from tier 2, got ${info.formats.length}`);
-  assert.ok(info.formats.every((f) => f.url.startsWith("https://cf.example/")), "tier-2 formats carry real urls");
+  const manifest = info.formats.find((f) => f.format_id === "yt-hls-manifest");
+  assert.ok(manifest, "expected the yt-hls-manifest format from tier 2");
+  assert.strictEqual(manifest.url, "https://cf.example/master.m3u8");
+  // direct googlevideo urls 403 without a PO token — they must not be offered when a manifest exists
+  assert.ok(info.formats.every((f) => !f.url.startsWith("https://cf.example/fhd") && !f.url.startsWith("https://cf.example/audio")), "no PO-gated direct urls alongside the manifest");
 });
 
 test("innertube LOGIN_REQUIRED surfaces as coded AUTH_REQUIRED", async () => {

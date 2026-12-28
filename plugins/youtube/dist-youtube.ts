@@ -1522,7 +1522,7 @@ import { definePlugin, TidepullError, codedError, type Info } from "@boy-offi9-i
  *  clear error instead of pretending (see README).
  */
 export default definePlugin({
-  version: "0.4.3",
+  version: "0.4.4",
   npmPackage: "@boy-offi9-inc/tidepull-plugin-youtube",
   name: "youtube",
   apiVersion: 1,
@@ -1673,13 +1673,22 @@ export default definePlugin({
                 "Pass cookies.txt from a signed-in browser session (tidepull --cookies <file>), or report persistent failures at https://github.com/boy-offi9-inc/tidepull-plugins/issues",
               );
             }
+            // Direct googlevideo URLs need a PO token now (every client — see the
+            // yt-dlp GVS policies): without one they 403 on download. The HLS
+            // manifest from the ANDROID client is the one exception — no PO token,
+            // and Tidepull's native HLS downloader handles it. So: manifest present
+            // = serve only the manifest; no manifest = keep the direct URLs (some
+            // downloads still work without the token) and n-decipher them.
+            const hasHlsManifest = typeof it.hlsManifestUrl === "string";
             const rawT2: Array<{ f: any; n?: string }> = [];
-            for (const f of [...(it.formats ?? []), ...(it.adaptiveFormats ?? [])]) {
-              if (!f || typeof f !== "object") continue; // one null entry must not abort the fallback
-              if (typeof f.url === "string" && f.url) rawT2.push({ f });
+            if (!hasHlsManifest) {
+              for (const f of [...(it.formats ?? []), ...(it.adaptiveFormats ?? [])]) {
+                if (!f || typeof f !== "object") continue; // one null entry must not abort the fallback
+                if (typeof f.url === "string" && f.url) rawT2.push({ f });
+              }
+              await solveNFor(rawT2); // tier-2 URLs go through the same n-decipher as tier-1
             }
-            await solveNFor(rawT2); // tier-2 URLs go through the same n-decipher as tier-1
-            for (const key of ["dashManifestUrl", "hlsManifestUrl"] as const) {
+            for (const key of ["hlsManifestUrl", "dashManifestUrl"] as const) {
               const manifest = it[key];
               if (typeof manifest === "string") {
                 formats.push({
