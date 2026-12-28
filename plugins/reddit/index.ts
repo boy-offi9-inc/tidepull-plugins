@@ -61,6 +61,24 @@ function bestPost(data: PostData): PostData | undefined {
   return undefined;
 }
 
+/** Stream URLs from shreddit HTML attributes, or undefined when absent. */
+function formatsFromHtml(html: string | undefined): { formats: Format[] } | undefined {
+  if (!html || !/<[a-z!]/.test(html)) return undefined;
+  const attr = (names: string, re: RegExp): string | undefined => {
+    const m = new RegExp(`(?:${names})\\s*=\\s*"([^"]+)"`, "i").exec(html) ?? re.exec(html);
+    if (!m) return undefined;
+    return m[1].replace(/&amp;/g, "&");
+  };
+  const hls = attr("hls-url|hlsUrl", /"(https:\/\/[^"]+?\.m3u8[^"]*)"/);
+  const dash = attr("dash-url|dashUrl", /"(https:\/\/[^"]+?\.mpd[^"]*)"/);
+  const fallback = attr("fallback-url|fallbackUrl|video-url|videoUrl", /"(https:\/\/[^"]+?DASH_[^"]*?\.mp4[^"]*)"/);
+  const formats: Format[] = [];
+  if (hls) formats.push({ format_id: "reddit-hls", url: hls, ext: "m3u8", protocol: "hls", vcodec: "unknown", acodec: "unknown", format_note: "manifest-hls" });
+  if (dash) formats.push({ format_id: "reddit-dash", url: dash, ext: "mpd", protocol: "dash", vcodec: "unknown", acodec: "unknown", format_note: "manifest-dash" });
+  if (fallback) formats.push({ format_id: "reddit-video", url: fallback, ext: "mp4", protocol: "https", vcodec: "unknown", acodec: "none", format_note: "video only" });
+  return { formats };
+}
+
 function formatsFrom(data: PostData): { formats: Format[]; hlsAudio: boolean } {
   const rv = data.media!.reddit_video!;
   const formats: Format[] = [];
@@ -104,8 +122,19 @@ function formatsFrom(data: PostData): { formats: Format[]; hlsAudio: boolean } {
   return { formats, hlsAudio: Boolean(hls) };
 }
 
+/** Shared Info builder — the HTML door skips the json path entirely. */
+function buildInfo(webpage: string, id: string, title: string | undefined, formats: Format[]): Info {
+  return {
+    id,
+    title: title ?? `reddit-${id}`,
+    extractor: "reddit",
+    formats,
+    webpage_url: webpage,
+  } as unknown as Info;
+}
+
 export default definePlugin({
-  version: "0.1.1",
+  version: "0.1.2",
   npmPackage: "@boy-offi9-inc/tidepull-plugin-reddit",
   name: "reddit",
   apiVersion: 1,
@@ -126,17 +155,37 @@ export default definePlugin({
         if (!pid) {
           throw codedError("EXTRACTOR_BROKEN", `No reddit post id found in ${target.pathname}`);
         }
-        // /r/<sub>/comments/<id>/<slug>?query → strip slug and query, add .json
-        const basePath = (() => {
+        // /r/<sub>/comments/<id>/<slug> → canonical path without the slug
+        const canonical = (() => {
           const m = /^(.*\/comments\/[a-z0-9]+)/i.exec(target.pathname);
-          return (m ? m[1] : target.pathname.replace(/\/[^/]+$/, "")) + ".json";
+          return m ? m[1] : target.pathname.replace(/\/[^/]+$/, "");
         })();
+        // Session warm-up (yt-dlp's surviving trick): the svc/shreddit
+        // partial-render endpoint sets the `loid` cookie, which the core HTTP
+        // cookie jar replays on the .json calls after this.
+        let html: string | undefined;
+        try {
+          const svc = await ctx.http.text(
+            `https://www.reddit.com/svc/shreddit${canonical}?seeker-session=false&render-mode=partial`,
+            { headers: { "user-agent": UA, "accept-language": "en", referer: target.href } },
+          );
+          html = svc.text;
+        } catch {
+          html = undefined;
+        }
+        // Bonus door: the shreddit HTML carries the stream URLs as attributes —
+        // if they are present, skip the json doors entirely.
+        const htmlFormats = formatsFromHtml(html);
+        if (htmlFormats?.formats.length) {
+          const title = asString(html!.match(/<shreddit-post[^>]*\bpost-title="([^"]+)"/)?.[1]);
+          return buildInfo(url.href, pid, title, htmlFormats.formats);
+        }
         // reddit's bot wall hits some carrier IPs on www.reddit.com but not the
         // old.reddit / api.reddit front doors — try each in turn
         const attempts = [
-          `https://www.reddit.com${basePath}?limit=1`,
-          `https://old.reddit.com${basePath}?limit=1`,
-          `https://api.reddit.com${basePath}?limit=1`,
+          `https://www.reddit.com${canonical}.json?limit=1`,
+          `https://old.reddit.com${canonical}.json?limit=1`,
+          `https://api.reddit.com${canonical}.json?limit=1`,
         ];
         let page: Awaited<ReturnType<Ctx["http"]["text"]>> | undefined;
         for (const jsonUrl of attempts) {

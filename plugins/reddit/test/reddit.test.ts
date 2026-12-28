@@ -90,14 +90,32 @@ test("www blocked but old.reddit answers — fallback chain wins", async () => {
   const c = {
     http: { text: async (u: string) => {
       attempts.push(u);
+      if (u.includes("svc/shreddit")) throw new Error("HTTP 403 Blocked");
       if (u.startsWith("https://www.")) throw new Error("HTTP 403 Blocked");
       return { text: POST(RV), finalUrl: u, status: 200 };
     } },
     log: { debug() {}, info() {}, warn() {}, error() {} },
   } as never;
   const info = (await extractor.extract(new URL("https://www.reddit.com/r/videos/comments/9x5t81/x/"), c)) as unknown as Info;
-  assert.deepEqual(attempts.map((u) => new URL(u).host), ["www.reddit.com", "old.reddit.com"]);
+  assert.deepEqual(attempts.map((u) => new URL(u).host), ["www.reddit.com", "www.reddit.com", "old.reddit.com"]);
   assert.ok(info.formats.some((f) => f.format_id === "reddit-hls"));
+});
+
+test("svc shreddit HTML carries the streams — json doors never called", async () => {
+  const requested: string[] = [];
+  const html = `<html><shreddit-post post-title="Warm clip"><shreddit-media hls-url="https://v.redd.it/9x5t81/HLSPlaylist.m3u8?a=1&amp;b=2" dash-url="https://v.redd.it/9x5t81/DASHPlaylist.mpd?a=1" fallback-url="https://v.redd.it/9x5t81/DASH_720.mp4?source=fallback"></shreddit-media></shreddit-post></html>`;
+  const c = {
+    http: { text: async (u: string) => {
+      requested.push(u);
+      return { text: u.includes("svc/shreddit") ? html : "<html>Blocked</html>", finalUrl: u, status: 200 };
+    } },
+    log: { debug() {}, info() {}, warn() {}, error() {} },
+  } as never;
+  const info = (await extractor.extract(new URL("https://www.reddit.com/r/videos/comments/9x5t81/x/"), c)) as unknown as Info;
+  assert.equal(requested.length, 1, "only the svc warm-up request");
+  assert.equal(info.title, "Warm clip");
+  assert.deepEqual(info.formats.map((f: { format_id: string }) => f.format_id), ["reddit-hls", "reddit-dash", "reddit-video"]);
+  assert.ok(!info.formats[0].url.includes("&amp;"), "HTML entities unescaped");
 });
 
 test("id mismatch between URL and returned data is refused", async () => {
