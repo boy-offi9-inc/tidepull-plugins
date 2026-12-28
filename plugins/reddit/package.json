@@ -1,6 +1,6 @@
 {
   "name": "@boy-offi9-inc/tidepull-plugin-reddit",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Tidepull plugin: Reddit v.redd.it video pages via the public .json API",
   "main": "index.ts",
   "type": "module",

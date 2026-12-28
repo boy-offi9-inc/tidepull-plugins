@@ -78,11 +78,26 @@ test("api error payloads surface as UPSTREAM_FAILED, not a parse crash", async (
   );
 });
 
-test("html garbage (blocked page) throws honest EXTRACTOR_BROKEN", async () => {
+test("blocked page on all doors surfaces UPSTREAM_FAILED, not a fake success", async () => {
   await assert.rejects(
     extractor.extract(new URL("https://www.reddit.com/r/x/comments/bad123/x/"), ctx("<html>Blocked</html>")),
-    (e: { code?: string }) => e.code === "EXTRACTOR_BROKEN",
+    (e: { code?: string }) => e.code === "UPSTREAM_FAILED",
   );
+});
+
+test("www blocked but old.reddit answers — fallback chain wins", async () => {
+  const attempts: string[] = [];
+  const c = {
+    http: { text: async (u: string) => {
+      attempts.push(u);
+      if (u.startsWith("https://www.")) throw new Error("HTTP 403 Blocked");
+      return { text: POST(RV), finalUrl: u, status: 200 };
+    } },
+    log: { debug() {}, info() {}, warn() {}, error() {} },
+  } as never;
+  const info = (await extractor.extract(new URL("https://www.reddit.com/r/videos/comments/9x5t81/x/"), c)) as unknown as Info;
+  assert.deepEqual(attempts.map((u) => new URL(u).host), ["www.reddit.com", "old.reddit.com"]);
+  assert.ok(info.formats.some((f) => f.format_id === "reddit-hls"));
 });
 
 test("id mismatch between URL and returned data is refused", async () => {

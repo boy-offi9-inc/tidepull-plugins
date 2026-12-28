@@ -105,7 +105,7 @@ function formatsFrom(data: PostData): { formats: Format[]; hlsAudio: boolean } {
 }
 
 export default definePlugin({
-  version: "0.1.0",
+  version: "0.1.1",
   npmPackage: "@boy-offi9-inc/tidepull-plugin-reddit",
   name: "reddit",
   apiVersion: 1,
@@ -127,12 +127,33 @@ export default definePlugin({
           throw codedError("EXTRACTOR_BROKEN", `No reddit post id found in ${target.pathname}`);
         }
         // /r/<sub>/comments/<id>/<slug>?query → strip slug and query, add .json
-        const jsonUrl = new URL(target.href);
-        const m = /^(.*\/comments\/[a-z0-9]+)/i.exec(jsonUrl.pathname);
-        jsonUrl.pathname = (m ? m[1] : jsonUrl.pathname.replace(/\/[^/]+$/, "")) + ".json";
-        jsonUrl.search = "?limit=1";
-
-        const page = await ctx.http.text(jsonUrl.href, { headers: { "user-agent": UA, "accept-language": "en" } });
+        const basePath = (() => {
+          const m = /^(.*\/comments\/[a-z0-9]+)/i.exec(target.pathname);
+          return (m ? m[1] : target.pathname.replace(/\/[^/]+$/, "")) + ".json";
+        })();
+        // reddit's bot wall hits some carrier IPs on www.reddit.com but not the
+        // old.reddit / api.reddit front doors — try each in turn
+        const attempts = [
+          `https://www.reddit.com${basePath}?limit=1`,
+          `https://old.reddit.com${basePath}?limit=1`,
+          `https://api.reddit.com${basePath}?limit=1`,
+        ];
+        let page: Awaited<ReturnType<Ctx["http"]["text"]>> | undefined;
+        for (const jsonUrl of attempts) {
+          try {
+            page = await ctx.http.text(jsonUrl, { headers: { "user-agent": UA, "accept-language": "en" } });
+            if (Array.isArray(JSON.parse(page.text))) break;
+          } catch {
+            page = undefined;
+          }
+        }
+        if (!page) {
+          throw codedError(
+            "UPSTREAM_FAILED",
+            "Reddit refused every .json front door (www, old, api) for this post — the block is on Reddit's side, not the URL.",
+            "If you run a VPN or private relay, toggle it and retry.",
+          );
+        }
         let listing: [{ data?: { children?: Array<{ data?: PostData }> } }] | undefined;
         try {
           const parsed = JSON.parse(page.text) as { error?: unknown; message?: unknown };
