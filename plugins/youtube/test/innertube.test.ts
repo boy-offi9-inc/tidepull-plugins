@@ -49,6 +49,46 @@ test("skeleton page falls back to innertube tier-2: manifest wins over PO-gated 
   assert.ok(info.formats.every((f) => !f.url.startsWith("https://cf.example/fhd") && !f.url.startsWith("https://cf.example/audio")), "no PO-gated direct urls alongside the manifest");
 });
 
+test("ANDROID without a manifest harvests one from the IOS client", async () => {
+  // ANDROID responses carry no hlsManifestUrl on VOD; the IOS call does.
+  const mock = {
+    ...INNER_MOCK,
+    // eslint-disable-next-line require-await
+    request: async (_u: string, init?: { headers?: Record<string, string> }) => {
+      const ios = init?.headers?.["x-youtube-client-name"] === "5";
+      const streamingData = ios
+        ? { formats: [], adaptiveFormats: [], hlsManifestUrl: "https://cf.example/ios/master.m3u8" }
+        : { formats: [], adaptiveFormats: [{ itag: 133, mimeType: "video/mp4", bitrate: 2, quality: "240p", url: "https://cf.example/240.mp4?n=short" }] };
+      return { status: 200, text: async () => JSON.stringify({ playabilityStatus: { status: "OK" }, streamingData }) };
+    },
+  };
+  const info = (await extractor.extract(new URL(VIDEO_URL), { http: mock, log: { debug() {}, info() {}, warn() {} } } as never)) as { formats: Array<{ format_id: string; url: string }> };
+  const manifest = info.formats.find((f) => f.format_id === "yt-hls-manifest");
+  assert.ok(manifest, "expected the harvested yt-hls-manifest");
+  assert.strictEqual(manifest.url, "https://cf.example/ios/master.m3u8");
+  assert.ok(info.formats.length === 1, `manifest-only, got ${info.formats.length}`);
+});
+
+test("tier-2 direct formats are deduped per itag", async () => {
+  const mock = {
+    ...INNER_MOCK,
+    // eslint-disable-next-line require-await
+    request: async () => ({
+      status: 200,
+      text: async () => JSON.stringify({
+        playabilityStatus: { status: "OK" },
+        streamingData: { formats: [], adaptiveFormats: [
+          { itag: 133, mimeType: "video/mp4", bitrate: 2, quality: "240p", url: "https://cf.example/240.mp4" },
+          { itag: 133, mimeType: "video/mp4", bitrate: 2, quality: "240p", url: "https://cf.example/240.mp4" },
+        ] },
+      }),
+    }),
+  };
+  const info = (await extractor.extract(new URL(VIDEO_URL), { http: mock, log: { debug() {}, info() {}, warn() {} } } as never)) as { formats: Array<{ format_id: string }> };
+  const ids = info.formats.map((f) => f.format_id);
+  assert.strictEqual(new Set(ids).size, ids.length, "no duplicate format ids");
+});
+
 test("innertube LOGIN_REQUIRED surfaces as coded AUTH_REQUIRED", async () => {
   const mock = {
     ...INNER_MOCK,

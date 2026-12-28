@@ -11,7 +11,7 @@ import { solveNChallenges, solveChallenges, encipheredN, applyN } from "./nsig.t
  *  clear error instead of pretending (see README).
  */
 export default definePlugin({
-  version: "0.4.5",
+  version: "0.4.6",
   npmPackage: "@boy-offi9-inc/tidepull-plugin-youtube",
   name: "youtube",
   apiVersion: 1,
@@ -172,24 +172,55 @@ export default definePlugin({
               );
             }
             ctx.log.debug(`innertube gated (${it.reason ?? "LOGIN_REQUIRED"}) — keeping tier-1 formats`);
-          } else if (typeof it.hlsManifestUrl === "string") {
-            formats.length = 0; // direct urls are PO-gated; the manifest is the honest offer
-            formats.push({
-              format_id: "yt-hls-manifest",
-              url: it.hlsManifestUrl,
-              ext: "m3u8",
-              protocol: "hls",
-              vcodec: "unknown",
-              acodec: "unknown",
-              format_note: "manifest-hls",
-            });
-          } else if (formats.length === 0) {
-            const rawT2: Array<{ f: any; n?: string }> = [];
-            for (const f of [...(it.formats ?? []), ...(it.adaptiveFormats ?? [])]) {
-              if (!f || typeof f !== "object") continue; // one null entry must not abort the fallback
-              if (typeof f.url === "string" && f.url) rawT2.push({ f });
+          } else {
+            // ANDROID's VOD responses don't carry hlsManifestUrl — harvest one
+            // from the IOS client, which reliably does. The manifest is the
+            // PO-token-free path (ANDROID HLS policy: required=false).
+            let manifestUrl = typeof it.hlsManifestUrl === "string" ? it.hlsManifestUrl : undefined;
+            if (!manifestUrl) {
+              try {
+                const it2 = await innertubePlayer(ctx, videoId, "IOS");
+                if (it2.status === "OK" && typeof it2.hlsManifestUrl === "string") manifestUrl = it2.hlsManifestUrl;
+              } catch (e) {
+                ctx.log.debug(`ios manifest probe failed: ${e instanceof Error ? e.message : String(e)}`);
+              }
             }
-            await solveNFor(rawT2); // tier-2 URLs go through the same n-decipher as tier-1
+            if (manifestUrl) {
+              // the n-challenge applies to manifest urls too — solve it the same way
+              const mn = encipheredN(manifestUrl);
+              if (mn && playerUrl) {
+                try {
+                  const solved = await solveNChallenges([mn], playerUrl, ctx.signal, (u, sig) =>
+                    ctx.http.text(u, { headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36" }, signal: sig ?? ctx.signal }).then((p) => p.text));
+                  if (solved.has(mn)) manifestUrl = applyN(manifestUrl, solved.get(mn)!);
+                } catch (e) {
+                  ctx.log.debug(`manifest n-challenge failed: ${e instanceof Error ? e.message : String(e)}`);
+                }
+              }
+              formats.length = 0; // direct urls are PO-gated; the manifest is the honest offer
+              formats.push({
+                format_id: "yt-hls-manifest",
+                url: manifestUrl,
+                ext: "m3u8",
+                protocol: "hls",
+                vcodec: "unknown",
+                acodec: "unknown",
+                format_note: "manifest-hls",
+              });
+            } else if (formats.length === 0) {
+              const rawT2: Array<{ f: any; n?: string }> = [];
+              const seenT2 = new Set<string>();
+              for (const f of [...(it.formats ?? []), ...(it.adaptiveFormats ?? [])]) {
+                if (!f || typeof f !== "object") continue; // one null entry must not abort the fallback
+                if (typeof f.url === "string" && f.url) {
+                  const k = `${f.itag}:${f.url}`;
+                  if (seenT2.has(k)) continue; // youtube duplicates entries — one per itag
+                  seenT2.add(k);
+                  rawT2.push({ f });
+                }
+              }
+              await solveNFor(rawT2); // tier-2 URLs go through the same n-decipher as tier-1
+            }
           }
           ctx.log.debug(`innertube tier-2: ${formats.length} format(s)`);
         } catch (e) {
@@ -249,20 +280,30 @@ function canonicalUrl(url: URL): URL {
   return url;
 }
 
-/** Public innertube /player request (ANDROID client returns plain-url formats). Tier 2 of the youtube extractor. */
-async function innertubePlayer(ctx: { http: { request(u: string, i?: unknown): Promise<{ text(): Promise<string>; status: number }> } }, videoId: string): Promise<{
+/** Public innertube /player request (ANDROID client returns plain-url formats; IOS
+ *  reliably carries hlsManifestUrl for VOD). Tier 2 of the youtube extractor. */
+async function innertubePlayer(ctx: { http: { request(u: string, i?: unknown): Promise<{ text(): Promise<string>; status: number }> } }, videoId: string, client: "ANDROID" | "IOS" = "ANDROID"): Promise<{
   status?: string; reason?: string; formats?: any[]; adaptiveFormats?: any[]; dashManifestUrl?: string; hlsManifestUrl?: string;
 }> {
   const res = await ctx.http.request("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", {
     method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "user-agent": "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
-      "x-youtube-client-name": "3",
-      "x-youtube-client-version": "20.10.38",
-    },
+    headers: client === "IOS"
+      ? {
+          "content-type": "application/json",
+          "user-agent": "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;) gzip",
+          "x-youtube-client-name": "5",
+          "x-youtube-client-version": "20.10.4",
+        }
+      : {
+          "content-type": "application/json",
+          "user-agent": "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
+          "x-youtube-client-name": "3",
+          "x-youtube-client-version": "20.10.38",
+        },
     body: JSON.stringify({
-      context: { client: { clientName: "ANDROID", clientVersion: "20.10.38", androidSdkVersion: 34, hl: "en", gl: "US" } },
+      context: { client: client === "IOS"
+        ? { clientName: "IOS", clientVersion: "20.10.4", deviceMake: "Apple", deviceModel: "iPhone16,2", osName: "iPhone", osVersion: "18.1.0.22B83", hl: "en", gl: "US" }
+        : { clientName: "ANDROID", clientVersion: "20.10.38", androidSdkVersion: 34, hl: "en", gl: "US" } },
       videoId,
       contentCheckOk: true,
       racyCheckOk: true,
