@@ -19,7 +19,7 @@ function mockCtx(page: Page): Ctx {
       // eslint-disable-next-line require-await
       text: async () => page,
     } as unknown as Ctx["http"],
-    log: () => {},
+    log: { debug() {}, info() {}, warn() {}, error() {} },
     emit: () => {},
     extractors: [],
   } as unknown as Ctx;

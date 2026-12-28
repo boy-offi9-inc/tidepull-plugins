@@ -15,10 +15,10 @@ import { definePlugin, codedError, type Ctx, type Info, type Format } from "@boy
  *  - playAddr from itemStruct.video, plus bitRateList variants when present
  */
 
-const UA = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36";
+const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36";
 
 export default definePlugin({
-  version: "0.2.3",
+  version: "0.2.4",
   npmPackage: "@boy-offi9-inc/tidepull-plugin-tiktok",
   name: "tiktok",
   apiVersion: 1,
@@ -75,6 +75,8 @@ export default definePlugin({
 
         const item = universalItem(html, wantId) ?? sigiItem(html, wantId);
         if (!item) {
+          // one-shot diagnosability: what page did we actually get?
+          ctx.log.debug(`tiktok page: ${html.length} bytes | final=${page.finalUrl} | universal=${html.includes("__UNIVERSAL_DATA_FOR_REHYDRATION__")} sigi=${html.includes("SIGI_STATE")} api-data=${Boolean(apiStub)}`);
           throw codedError(
             "EXTRACTOR_BROKEN",
             "No hydration JSON (__UNIVERSAL_DATA_FOR_REHYDRATION__ / SIGI_STATE) found in the TikTok page. The page layout may have changed.",
