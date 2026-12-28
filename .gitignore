@@ -1,2 +1,5 @@
 node_modules/
 dist/
+
+# per-plugin locks are drift bait — the root workspace lock is the source of truth
+plugins/*/package-lock.json
