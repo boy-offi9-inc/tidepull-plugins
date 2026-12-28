@@ -11,7 +11,7 @@ import { solveNChallenges, solveChallenges, encipheredN, applyN } from "./nsig.t
  *  clear error instead of pretending (see README).
  */
 export default definePlugin({
-  version: "0.4.6",
+  version: "0.4.7",
   npmPackage: "@boy-offi9-inc/tidepull-plugin-youtube",
   name: "youtube",
   apiVersion: 1,
@@ -177,12 +177,14 @@ export default definePlugin({
             // from the IOS client, which reliably does. The manifest is the
             // PO-token-free path (ANDROID HLS policy: required=false).
             let manifestUrl = typeof it.hlsManifestUrl === "string" ? it.hlsManifestUrl : undefined;
-            if (!manifestUrl) {
+            for (const probeClient of ["IOS", "TV"] as const) {
+              if (manifestUrl) break;
               try {
-                const it2 = await innertubePlayer(ctx, videoId, "IOS");
+                const it2 = await innertubePlayer(ctx, videoId, probeClient);
+                ctx.log.debug(`${probeClient.toLowerCase()} probe: status=${it2.status ?? "?"} hls=${typeof it2.hlsManifestUrl === "string"} dash=${typeof it2.dashManifestUrl === "string"}`);
                 if (it2.status === "OK" && typeof it2.hlsManifestUrl === "string") manifestUrl = it2.hlsManifestUrl;
               } catch (e) {
-                ctx.log.debug(`ios manifest probe failed: ${e instanceof Error ? e.message : String(e)}`);
+                ctx.log.debug(`${probeClient.toLowerCase()} manifest probe failed: ${e instanceof Error ? e.message : String(e)}`);
               }
             }
             if (manifestUrl) {
@@ -282,7 +284,7 @@ function canonicalUrl(url: URL): URL {
 
 /** Public innertube /player request (ANDROID client returns plain-url formats; IOS
  *  reliably carries hlsManifestUrl for VOD). Tier 2 of the youtube extractor. */
-async function innertubePlayer(ctx: { http: { request(u: string, i?: unknown): Promise<{ text(): Promise<string>; status: number }> } }, videoId: string, client: "ANDROID" | "IOS" = "ANDROID"): Promise<{
+async function innertubePlayer(ctx: { http: { request(u: string, i?: unknown): Promise<{ text(): Promise<string>; status: number }> } }, videoId: string, client: "ANDROID" | "IOS" | "TV" = "ANDROID"): Promise<{
   status?: string; reason?: string; formats?: any[]; adaptiveFormats?: any[]; dashManifestUrl?: string; hlsManifestUrl?: string;
 }> {
   const res = await ctx.http.request("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", {
@@ -290,20 +292,29 @@ async function innertubePlayer(ctx: { http: { request(u: string, i?: unknown): P
     headers: client === "IOS"
       ? {
           "content-type": "application/json",
-          "user-agent": "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;) gzip",
+          "user-agent": "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;) gzip",
           "x-youtube-client-name": "5",
-          "x-youtube-client-version": "20.10.4",
+          "x-youtube-client-version": "21.26.4",
         }
-      : {
-          "content-type": "application/json",
-          "user-agent": "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
-          "x-youtube-client-name": "3",
-          "x-youtube-client-version": "20.10.38",
-        },
+      : client === "TV"
+        ? {
+            "content-type": "application/json",
+            "user-agent": "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version",
+            "x-youtube-client-name": "7",
+            "x-youtube-client-version": "7.20260707.07.00",
+          }
+        : {
+            "content-type": "application/json",
+            "user-agent": "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
+            "x-youtube-client-name": "3",
+            "x-youtube-client-version": "20.10.38",
+          },
     body: JSON.stringify({
       context: { client: client === "IOS"
-        ? { clientName: "IOS", clientVersion: "20.10.4", deviceMake: "Apple", deviceModel: "iPhone16,2", osName: "iPhone", osVersion: "18.1.0.22B83", hl: "en", gl: "US" }
-        : { clientName: "ANDROID", clientVersion: "20.10.38", androidSdkVersion: 34, hl: "en", gl: "US" } },
+        ? { clientName: "IOS", clientVersion: "21.26.4", deviceMake: "Apple", deviceModel: "iPhone16,2", osName: "iPhone", osVersion: "18.3.2.22D82", hl: "en", gl: "US" }
+        : client === "TV"
+          ? { clientName: "TVHTML5", clientVersion: "7.20260707.07.00", hl: "en", gl: "US" }
+          : { clientName: "ANDROID", clientVersion: "20.10.38", androidSdkVersion: 34, hl: "en", gl: "US" } },
       videoId,
       contentCheckOk: true,
       racyCheckOk: true,
