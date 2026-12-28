@@ -97,7 +97,7 @@ test("www blocked but old.reddit answers — fallback chain wins", async () => {
     log: { debug() {}, info() {}, warn() {}, error() {} },
   } as never;
   const info = (await extractor.extract(new URL("https://www.reddit.com/r/videos/comments/9x5t81/x/"), c)) as unknown as Info;
-  assert.deepEqual(attempts.map((u) => new URL(u).host), ["www.reddit.com", "www.reddit.com", "old.reddit.com"]);
+  assert.deepEqual(attempts.map((u) => new URL(u).host), ["www.reddit.com", "www.reddit.com", "www.reddit.com", "old.reddit.com"]);
   assert.ok(info.formats.some((f) => f.format_id === "reddit-hls"));
 });
 
@@ -112,7 +112,7 @@ test("svc shreddit HTML carries the streams — json doors never called", async 
     log: { debug() {}, info() {}, warn() {}, error() {} },
   } as never;
   const info = (await extractor.extract(new URL("https://www.reddit.com/r/videos/comments/9x5t81/x/"), c)) as unknown as Info;
-  assert.equal(requested.length, 1, "only the svc warm-up request");
+  assert.equal(requested.length, 2, "svc warm-up + www page door");
   assert.equal(info.title, "Warm clip");
   assert.deepEqual(info.formats.map((f: { format_id: string }) => f.format_id), ["reddit-hls", "reddit-dash", "reddit-video"]);
   assert.ok(!info.formats[0].url.includes("&amp;"), "HTML entities unescaped");

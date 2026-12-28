@@ -134,7 +134,7 @@ function buildInfo(webpage: string, id: string, title: string | undefined, forma
 }
 
 export default definePlugin({
-  version: "0.1.4",
+  version: "0.1.5",
   npmPackage: "@boy-offi9-inc/tidepull-plugin-reddit",
   name: "reddit",
   apiVersion: 1,
@@ -166,14 +166,23 @@ export default definePlugin({
         let html: string | undefined;
         try {
           const svc = await ctx.http.text(
-            `https://www.reddit.com/svc/shreddit${canonical}?seeker-session=false&render-mode=partial`,
+            `https://www.reddit.com/svc/shreddit${target.pathname}?seeker-session=false&render-mode=partial`,
             { headers: { "user-agent": UA, "accept-language": "en", referer: target.href } },
           );
           html = svc.text;
-          ctx.log.debug(`reddit door svc: ok ${html.length} bytes, shreddit=${/<shreddit/.test(html)}`);
+          ctx.log.debug(`reddit door svc: ok ${html.length} bytes, shreddit=${/<shreddit/.test(html)}, head=${html.slice(0, 80).replace(/\s+/g, " ")}`);
         } catch (e) {
           ctx.log.debug(`reddit door svc: ${e instanceof Error ? e.message : "failed"}`);
           html = undefined;
+        }
+        // New desktop door: www serves the shreddit page HTML (the 403 is on
+        // .json, not necessarily on the page) — its markup carries the streams.
+        try {
+          const www = await ctx.http.text(target.href, { headers: { "user-agent": UA, "accept-language": "en" } });
+          html = www.text.length > (html?.length ?? 0) ? www.text : html;
+          ctx.log.debug(`reddit door www page: ${www.text.length} bytes, shreddit=${/<shreddit/.test(www.text)}`);
+        } catch (e) {
+          ctx.log.debug(`reddit door www page: ${e instanceof Error ? e.message : "failed"}`);
         }
         // Bonus door: the shreddit HTML carries the stream URLs as attributes —
         // if they are present, skip the json doors entirely.
