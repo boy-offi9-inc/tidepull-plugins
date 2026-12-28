@@ -11,7 +11,7 @@ import { solveNChallenges, solveChallenges, encipheredN, applyN } from "./nsig.t
  *  clear error instead of pretending (see README).
  */
 export default definePlugin({
-  version: "0.4.4",
+  version: "0.4.5",
   npmPackage: "@boy-offi9-inc/tidepull-plugin-youtube",
   name: "youtube",
   apiVersion: 1,
@@ -55,10 +55,16 @@ export default definePlugin({
         // Collect raw candidate formats first; decipher n and s in bulk.
         const raw: Array<{ f: any; n?: string; s?: string; sp?: string }> = [];
         const sd = player.streamingData ?? {};
+        const seenItags = new Set<string>();
         for (const f of [...(player.formats ?? []), ...(sd.formats ?? []), ...(player.adaptiveFormats ?? []), ...(sd.adaptiveFormats ?? [])]) {
           // A hostile/edge payload can carry null or non-object entries; one
           // must not abort the whole tier-1 extract.
           if (!f || typeof f !== "object") continue;
+          // dedupe: the parsed page can alias one format into several arrays —
+          // without this every itag shows up twice in -F
+          const key = `${f.itag}:${typeof f.url === "string" ? f.url : f.signatureCipher ?? f.cipher ?? ""}`;
+          if (seenItags.has(key)) continue;
+          seenItags.add(key);
           if (typeof f.url === "string") {
             raw.push({ f, n: encipheredN(f.url) });
             continue;
@@ -148,55 +154,48 @@ export default definePlugin({
           }
         }
 
-        // Tier 2: the watch page may serve only skeleton formats (no url, no
-        // signatureCipher — Dec 2026 layout). The media URLs then come from the
-        // public innertube /player endpoint (same public API yt-dlp uses — no
-        // bot-wall bypass, no PO-token forgery).
-        if (formats.length === 0) {
-          try {
-            const it = await innertubePlayer(ctx, videoId);
-            if (it.status === "LOGIN_REQUIRED") {
+        // Tier 2 (always runs, not just when tier 1 came up empty): the public
+        // innertube /player endpoint (same public API yt-dlp uses — no bot-wall
+        // bypass, no PO-token forgery). Direct googlevideo URLs need a PO token
+        // now on every client — they 403 on download. The ANDROID client's HLS
+        // manifest is the one exception, so when it serves one it REPLACES the
+        // tier-1 URLs; without a manifest the tier-1/innertube direct URLs are
+        // kept as a best-effort fallback (n-deciphered, may still 403).
+        try {
+          const it = await innertubePlayer(ctx, videoId);
+          if (it.status === "LOGIN_REQUIRED") {
+            if (formats.length === 0) {
               throw codedError(
                 "AUTH_REQUIRED",
                 `YouTube is gating this video behind a login/bot check (reason: ${it.reason ?? "LOGIN_REQUIRED"}). The plugin does not bypass bot walls.`,
                 "Pass cookies.txt from a signed-in browser session (tidepull --cookies <file>), or report persistent failures at https://github.com/boy-offi9-inc/tidepull-plugins/issues",
               );
             }
-            // Direct googlevideo URLs need a PO token now (every client — see the
-            // yt-dlp GVS policies): without one they 403 on download. The HLS
-            // manifest from the ANDROID client is the one exception — no PO token,
-            // and Tidepull's native HLS downloader handles it. So: manifest present
-            // = serve only the manifest; no manifest = keep the direct URLs (some
-            // downloads still work without the token) and n-decipher them.
-            const hasHlsManifest = typeof it.hlsManifestUrl === "string";
+            ctx.log.debug(`innertube gated (${it.reason ?? "LOGIN_REQUIRED"}) — keeping tier-1 formats`);
+          } else if (typeof it.hlsManifestUrl === "string") {
+            formats.length = 0; // direct urls are PO-gated; the manifest is the honest offer
+            formats.push({
+              format_id: "yt-hls-manifest",
+              url: it.hlsManifestUrl,
+              ext: "m3u8",
+              protocol: "hls",
+              vcodec: "unknown",
+              acodec: "unknown",
+              format_note: "manifest-hls",
+            });
+          } else if (formats.length === 0) {
             const rawT2: Array<{ f: any; n?: string }> = [];
-            if (!hasHlsManifest) {
-              for (const f of [...(it.formats ?? []), ...(it.adaptiveFormats ?? [])]) {
-                if (!f || typeof f !== "object") continue; // one null entry must not abort the fallback
-                if (typeof f.url === "string" && f.url) rawT2.push({ f });
-              }
-              await solveNFor(rawT2); // tier-2 URLs go through the same n-decipher as tier-1
+            for (const f of [...(it.formats ?? []), ...(it.adaptiveFormats ?? [])]) {
+              if (!f || typeof f !== "object") continue; // one null entry must not abort the fallback
+              if (typeof f.url === "string" && f.url) rawT2.push({ f });
             }
-            for (const key of ["hlsManifestUrl", "dashManifestUrl"] as const) {
-              const manifest = it[key];
-              if (typeof manifest === "string") {
-                formats.push({
-                  format_id: key === "dashManifestUrl" ? "yt-dash-manifest" : "yt-hls-manifest",
-                  url: manifest,
-                  ext: key === "dashManifestUrl" ? "mpd" : "m3u8",
-                  protocol: key === "dashManifestUrl" ? "dash" : "hls",
-                  vcodec: "unknown",
-                  acodec: "unknown",
-                  format_note: key === "dashManifestUrl" ? "manifest-dash" : "manifest-hls",
-                });
-              }
-            }
-            ctx.log.debug(`innertube tier-2: ${formats.length} format(s)`);
-          } catch (e) {
-            // fall through to the honest tier-1 failure unless it IS the coded error
-            if (e instanceof Error && e.name === "TidepullError" && typeof (e as any).code === "string") throw e;
-            ctx.log.debug(`innertube tier-2 failed: ${e instanceof Error ? e.message : String(e)}`);
+            await solveNFor(rawT2); // tier-2 URLs go through the same n-decipher as tier-1
           }
+          ctx.log.debug(`innertube tier-2: ${formats.length} format(s)`);
+        } catch (e) {
+          // fall through to the honest tier-1 failure unless it IS the coded error
+          if (e instanceof Error && e.name === "TidepullError" && typeof (e as any).code === "string") throw e;
+          ctx.log.debug(`innertube tier-2 failed: ${e instanceof Error ? e.message : String(e)}`);
         }
 
         if (formats.length === 0) {
