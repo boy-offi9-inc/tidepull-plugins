@@ -9,7 +9,7 @@ import { definePlugin, TidepullError, codedError, type Ctx, type Info } from "@b
  *  private-content bypass; everything stays on public pages.
  */
 export default definePlugin({
-  version: "0.2.10",
+  version: "0.2.11",
   npmPackage: "@boy-offi9-inc/tidepull-plugin-soundcloud",
   name: "soundcloud",
   apiVersion: 1,
@@ -75,7 +75,7 @@ export default definePlugin({
             if (await clientAuthorizes(cand, probe.url, ctx)) { clientId = cand; break; }
           }
           // All inline candidates stale → still hunt the served JS assets for a fresh id.
-          if (!clientId) clientId = await findClientId(html, ctx);
+          if (!clientId) clientId = await findClientId(html, ctx, url);
           if (!clientId) {
             throw codedError(
               "EXTRACTOR_BROKEN",
@@ -198,8 +198,20 @@ function guessExt(url: string): string {
 
 /** SoundCloud's web player ships its public client_id in one of the page's JS assets.
  *  Scrape the id out of the served scripts (same pattern yt-dlp uses; no OAuth involved). */
-async function findClientId(trackHtml: string, ctx: Ctx): Promise<string | undefined> {
-  const scriptSrcs = [...trackHtml.matchAll(/<script[^>]+src="(https:\/\/a-v2\.sndcdn\.com\/assets\/[^"]+\.js)"/g)].map((m) => m[1]).reverse();
+async function findClientId(trackHtml: string, ctx: Ctx, pageUrl: URL): Promise<string | undefined> {
+  // The mobile-UA page variant often ships no a-v2.sndcdn.com asset bundles at
+  // all — refetch with a desktop UA for the asset grep when that happens.
+  let html = trackHtml;
+  let scriptSrcs = [...html.matchAll(/<script[^>]+src="(https:\/\/a-v2\.sndcdn\.com\/assets\/[^"]+\.js)"/g)].map((m) => m[1]).reverse();
+  if (scriptSrcs.length === 0) {
+    try {
+      const desktop = await ctx.http.text(pageUrl.href, { headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", "accept-language": "en" } });
+      scriptSrcs = [...desktop.text.matchAll(/<script[^>]+src="(https:\/\/a-v2\.sndcdn\.com\/assets\/[^"]+\.js)"/g)].map((m) => m[1]).reverse();
+      if (scriptSrcs.length > 0) html = desktop.text;
+    } catch {
+      // keep whatever the mobile page gave us
+    }
+  }
   for (const src of scriptSrcs.slice(0, 15)) {
     try {
       const res = await ctx.http.text(src, { headers: { "user-agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36" } });
