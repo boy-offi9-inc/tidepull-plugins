@@ -69,9 +69,9 @@ function formatsFromHtml(html: string | undefined): { formats: Format[] } | unde
     if (!m) return undefined;
     return m[1].replace(/&amp;/g, "&");
   };
-  const hls = attr("hls-url|hlsUrl", /"(https:\/\/[^"]+?\.m3u8[^"]*)"/);
-  const dash = attr("dash-url|dashUrl", /"(https:\/\/[^"]+?\.mpd[^"]*)"/);
-  const fallback = attr("fallback-url|fallbackUrl|video-url|videoUrl", /"(https:\/\/[^"]+?DASH_[^"]*?\.mp4[^"]*)"/);
+  const hls = attr("hls-url|data-hls-url|hlsUrl", /"(https:\/\/[^"]+?\.m3u8[^"]*)"/);
+  const dash = attr("mpd-url|data-mpd-url|dashUrl", /"(https:\/\/[^"]+?\.mpd[^"]*)"/);
+  const fallback = attr("fallback-url|fallbackUrl|data-mp4-url|video-url|videoUrl", /"(https:\/\/[^"]+?DASH_[^"]*?\.mp4[^"]*)"/);
   const formats: Format[] = [];
   if (hls) formats.push({ format_id: "reddit-hls", url: hls, ext: "m3u8", protocol: "hls", vcodec: "unknown", acodec: "unknown", format_note: "manifest-hls" });
   if (dash) formats.push({ format_id: "reddit-dash", url: dash, ext: "mpd", protocol: "dash", vcodec: "unknown", acodec: "unknown", format_note: "manifest-dash" });
@@ -134,7 +134,7 @@ function buildInfo(webpage: string, id: string, title: string | undefined, forma
 }
 
 export default definePlugin({
-  version: "0.1.3",
+  version: "0.1.4",
   npmPackage: "@boy-offi9-inc/tidepull-plugin-reddit",
   name: "reddit",
   apiVersion: 1,
@@ -191,15 +191,24 @@ export default definePlugin({
         ];
         let page: Awaited<ReturnType<Ctx["http"]["text"]>> | undefined;
         for (const jsonUrl of attempts) {
+          let body = "";
           try {
-            page = await ctx.http.text(jsonUrl, { headers: { "user-agent": UA, "accept-language": "en" } });
-            const looksJson = Array.isArray(JSON.parse(page.text));
-            ctx.log.debug(`reddit door ${new URL(jsonUrl).host}: ${page.text.length} bytes, json=${looksJson}`);
-            if (looksJson) break;
-            page = undefined;
+            const res = await ctx.http.text(jsonUrl, { headers: { "user-agent": UA, "accept-language": "en" } });
+            body = res.text;
+            let looksJson = false;
+            try { looksJson = Array.isArray(JSON.parse(body)); } catch { /* html page below */ }
+            ctx.log.debug(`reddit door ${new URL(jsonUrl).host}: ${body.length} bytes, json=${looksJson}`);
+            if (looksJson) { page = res; break; }
+            // not json but a real HTML page (old.reddit serves the post page to
+            // some carriers)? its data-hls-url attributes are a door too.
+            const fromPage = formatsFromHtml(body);
+            if (fromPage?.formats.length) {
+              ctx.log.debug(`reddit door ${new URL(jsonUrl).host}: parsed streams from the HTML page`);
+              const title = asString(body.match(/<title[^>]*>([^<]+)/)?.[1])?.replace(/\s*:\s*r\/\S+.*$/i, "");
+              return buildInfo(url.href, pid, title, fromPage.formats);
+            }
           } catch (e) {
             ctx.log.debug(`reddit door ${new URL(jsonUrl).host}: ${e instanceof Error ? e.message : "failed"}`);
-            page = undefined;
           }
         }
         if (!page) {

@@ -118,6 +118,23 @@ test("svc shreddit HTML carries the streams — json doors never called", async 
   assert.ok(!info.formats[0].url.includes("&amp;"), "HTML entities unescaped");
 });
 
+test("old.reddit serves the post HTML page — data-hls-url is parsed", async () => {
+  const html = `<!DOCTYPE html><html><title>_this is a test : r/videos</title><body><div class="reddit-video-player-root" data-hls-url="https://v.redd.it/9x5t81/HLSPlaylist.m3u8?f=hd" data-mpd-url="https://v.redd.it/9x5t81/DASHPlaylist.mpd?f=hd" data-mp4-url="https://v.redd.it/9x5t81/DASH_720.mp4?source=fallback"></div></body></html>`;
+  let served = 0;
+  const c = {
+    http: { text: async (u: string) => {
+      served++;
+      const body = u.includes("old.reddit.com") ? html : "<html>Blocked</html>";
+      return { text: body, finalUrl: u, status: 200 };
+    } },
+    log: { debug() {}, info() {}, warn() {}, error() {} },
+  } as never;
+  const info = (await extractor.extract(new URL("https://www.reddit.com/r/videos/comments/9x5t81/x/"), c)) as unknown as Info;
+  assert.ok(served >= 3, "svc + at least two json doors tried");
+  assert.deepEqual(info.formats.map((f: { format_id: string }) => f.format_id), ["reddit-hls", "reddit-dash", "reddit-video"]);
+  assert.equal(info.title, "_this is a test");
+});
+
 test("id mismatch between URL and returned data is refused", async () => {
   const body = POST(RV, "other123");
   await assert.rejects(
