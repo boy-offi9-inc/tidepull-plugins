@@ -18,7 +18,7 @@ import { definePlugin, codedError, type Ctx, type Info, type Format } from "@boy
 const UA = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36";
 
 export default definePlugin({
-  version: "0.2.2",
+  version: "0.2.3",
   npmPackage: "@boy-offi9-inc/tidepull-plugin-tiktok",
   name: "tiktok",
   apiVersion: 1,
@@ -91,7 +91,9 @@ export default definePlugin({
         for (const br of video.bitRateList ?? []) {
           if (!br || typeof br !== "object") continue;
           if (br?.PlayAddr?.UrlList?.[0]) {
-            const f = format(url, br.PlayAddr.UrlList[0], `bitrate-${br.GearName ?? br.Bitrate ?? "default"}`, video);
+            const playUrl = br.PlayAddr.UrlList[0];
+            if (typeof playUrl !== "string" || !playUrl) continue; // numeric/garbage URLs never enter the pipeline
+            const f = format(url, playUrl, `bitrate-${br.GearName ?? br.Bitrate ?? "default"}`, video);
             f.tbr = Number(br.Bitrate) || undefined;
             f.filesize = Number(br.DataSize) || undefined;
             formats.push(f);

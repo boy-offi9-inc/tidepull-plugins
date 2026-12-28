@@ -9,7 +9,7 @@ import { definePlugin, TidepullError, codedError, type Ctx, type Info } from "@b
  *  private-content bypass; everything stays on public pages.
  */
 export default definePlugin({
-  version: "0.2.9",
+  version: "0.2.10",
   npmPackage: "@boy-offi9-inc/tidepull-plugin-soundcloud",
   name: "soundcloud",
   apiVersion: 1,
@@ -92,6 +92,9 @@ export default definePlugin({
                 const res = await ctx.http.text(auth.href, { headers: { "user-agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36" } });
                 const body = JSON.parse(res.text) as { url?: string };
                 if (typeof body.url !== "string") continue;
+                // resolved media URLs come from API JSON — only http(s) may
+                // become a real format (a javascript: URL must never become a downloadable format).
+                if (!/^https?:/i.test(body.url)) continue;
                 const isPlaylist = /\.m3u8(?:[?#]|$)/.test(body.url);
                 resolved.push({
                   format_id: `${f.format_id}-resolved`,
