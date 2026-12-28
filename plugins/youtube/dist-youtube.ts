@@ -1522,7 +1522,7 @@ import { definePlugin, TidepullError, codedError, type Info } from "@boy-offi9-i
  *  clear error instead of pretending (see README).
  */
 export default definePlugin({
-  version: "0.4.2",
+  version: "0.4.3",
   npmPackage: "@boy-offi9-inc/tidepull-plugin-youtube",
   name: "youtube",
   apiVersion: 1,
@@ -1760,12 +1760,12 @@ async function innertubePlayer(ctx: { http: { request(u: string, i?: unknown): P
     method: "POST",
     headers: {
       "content-type": "application/json",
-      "user-agent": "com.google.android.youtube/19.09.37 (Linux; U; Android 11) gzip",
+      "user-agent": "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
       "x-youtube-client-name": "3",
-      "x-youtube-client-version": "19.09.37",
+      "x-youtube-client-version": "20.10.38",
     },
     body: JSON.stringify({
-      context: { client: { clientName: "ANDROID", clientVersion: "19.09.37", androidSdkVersion: 30, hl: "en", gl: "US" } },
+      context: { client: { clientName: "ANDROID", clientVersion: "20.10.38", androidSdkVersion: 34, hl: "en", gl: "US" } },
       videoId,
       contentCheckOk: true,
       racyCheckOk: true,
