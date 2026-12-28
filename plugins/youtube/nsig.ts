@@ -100,10 +100,15 @@ export async function solveChallenges(challenges: string[], playerUrl: string, k
 export const solveNChallenges = (challenges: string[], playerUrl: string, signal?: AbortSignal, fetchText?: PlayerFetcher) =>
   solveChallenges(challenges, playerUrl, "n", signal, fetchText);
 
-/** True when the URL carries an enciphered n challenge. */
+/** True when the URL carries an enciphered n challenge. Invalid URLs never do. */
 export function encipheredN(u: string): string | undefined {
-  const n = new URL(u).searchParams.get("n") ?? "";
-  return n.length > 12 ? n : undefined;
+  let n: string | null;
+  try {
+    n = new URL(u).searchParams.get("n");
+  } catch {
+    return undefined;
+  }
+  return n !== null && n.length > 12 ? n : undefined;
 }
 
 /** Replace the n parameter in a videoplayback URL with its solved value. */

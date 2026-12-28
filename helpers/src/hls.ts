@@ -43,11 +43,18 @@ export function parseM3u8(text: string): M3u8Playlist {
       // fMP4 init segment — without this, fMP4 HLS playlists (most modern
       // YouTube/SoundCloud streams) produce unplayable output (B6).
       const attrs = parseAttrs(line.slice(11));
+      if (attrs.URI !== undefined && !attrs.URI) {
+        throw new Error("EXT-X-MAP with an empty URI (would silently inherit a stale init segment)");
+      }
       if (attrs.URI) map = { uri: attrs.URI };
     } else if (line.startsWith("#EXTINF:")) {
       const v = line.slice(8);
       const i = v.indexOf(",");
-      dur = Number(i === -1 ? v : v.slice(0, i));
+      const parsed = Number(i === -1 ? v : v.slice(0, i));
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        throw new Error(`invalid EXT-X-INF duration: ${JSON.stringify(v.slice(0, i === -1 ? undefined : i))}`);
+      }
+      dur = parsed;
       if (i !== -1 && v.slice(i + 1)) title = v.slice(i + 1);
     } else if (!line.startsWith("#")) {
       pl.segments.push({ uri: line, duration: dur, title, discontinuity: disc, byteRange: br, key, map });
@@ -62,7 +69,9 @@ export function parseM3u8(text: string): M3u8Playlist {
   return pl;
 }
 
-/** Quote-aware tag attribute parser: `URI="a,b",IV=0x12` → { URI: "a,b", IV: "0x12" }. The old split(",") broke quoted URIs containing commas (B6). */
+/** Quote-aware tag attribute parser: `URI="a,b",IV=0x12` → { URI: "a,b", IV: "0x12" }.
+ * Handles escaped quotes (`\"`) inside quoted values and stray spaces before the
+ * separating comma — the previous index-based scan desynced on both. */
 export function parseAttrs(raw: string): Record<string, string> {
   const out: Record<string, string> = {};
   let i = 0;
@@ -70,18 +79,33 @@ export function parseAttrs(raw: string): Record<string, string> {
     const eq = raw.indexOf("=", i);
     if (eq === -1) break;
     const name = raw.slice(i, eq).trim();
-    let value = "";
     i = eq + 1;
+    let value = "";
     if (raw[i] === '"') {
-      const end = raw.indexOf('"', i + 1);
-      value = raw.slice(i + 1, end === -1 ? raw.length : end);
-      i = (end === -1 ? raw.length : end + 1) + 1; // skip trailing comma
+      i += 1;
+      while (i < raw.length) {
+        const ch = raw[i];
+        if (ch === "\\" && raw[i + 1] === '"') {
+          value += '"';
+          i += 2;
+          continue;
+        }
+        if (ch === '"') {
+          i += 1;
+          break;
+        }
+        value += ch;
+        i += 1;
+      }
+      // tolerate whitespace between the closing quote and the next comma
+      while (i < raw.length && raw[i] !== ",") i += 1;
+      if (raw[i] === ",") i += 1;
     } else {
       const end = raw.indexOf(",", i);
-      value = raw.slice(i, end === -1 ? raw.length : end);
+      value = raw.slice(i, end === -1 ? raw.length : end).trim();
       i = end === -1 ? raw.length : end + 1;
     }
-    out[name] = value;
+    if (name) out[name] = value;
   }
   return out;
 }

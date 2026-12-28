@@ -9,7 +9,7 @@ import { definePlugin, TidepullError, codedError, type Ctx, type Info } from "@b
  *  private-content bypass; everything stays on public pages.
  */
 export default definePlugin({
-  version: "0.2.7",
+  version: "0.2.9",
   npmPackage: "@boy-offi9-inc/tidepull-plugin-soundcloud",
   name: "soundcloud",
   apiVersion: 1,
@@ -153,7 +153,12 @@ function isStreamUrl(raw: string): boolean {
 }
 
 function addFormat(formats: Info["formats"], raw: string, base: URL, note: string, abr?: number): void {
-  const href = new URL(raw, base).href;
+  let href: string;
+  try {
+    href = new URL(raw, base).href;
+  } catch {
+    return; // hostile or malformed og: meta must not crash the extract
+  }
   if (formats.some((f) => f.url === href)) return;
   formats.push({
     format_id: `sc-${note}`,

@@ -78,7 +78,12 @@ export default definePlugin({
             const solved = await solveChallenges(raw.filter((r) => r.s).map((r) => r.s!), playerUrl, "sig", ctx.signal);
             for (const r of raw) {
               if (r.s && solved.has(r.s)) {
-                const base = new URL((r.f as any)._cipherUrl);
+                let base: URL;
+                try {
+                  base = new URL((r.f as any)._cipherUrl);
+                } catch {
+                  continue; // one malformed cipher URL must not abort the whole solve
+                }
                 base.searchParams.set(r.sp === "sig" ? "sig" : r.sp ?? "sig", solved.get(r.s)!);
                 if (r.sp && r.sp !== "sig") base.searchParams.set(r.sp, solved.get(r.s)!);
                 r.f = { ...r.f, url: base.toString() };

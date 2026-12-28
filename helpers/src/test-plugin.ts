@@ -118,7 +118,12 @@ export function testPlugin(plugin: PluginLike, options: TestPluginOptions = {}) 
           };
         },
       } as unknown as CtxLike["http"],
-      log: () => {},
+      log: {
+        debug: () => {},
+        info: () => {},
+        warn: () => {},
+        error: () => {},
+      },
       emit: () => {},
       extractors: [],
     } as unknown as CtxLike;

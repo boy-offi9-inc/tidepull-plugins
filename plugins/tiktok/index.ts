@@ -18,7 +18,7 @@ import { definePlugin, codedError, type Ctx, type Info, type Format } from "@boy
 const UA = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36";
 
 export default definePlugin({
-  version: "0.2.0",
+  version: "0.2.2",
   npmPackage: "@boy-offi9-inc/tidepull-plugin-tiktok",
   name: "tiktok",
   apiVersion: 1,
@@ -171,7 +171,7 @@ function universalItem(html: string, wantId?: string): TikTokItem | undefined {
   // Current shape: __DEFAULT_SCOPE__ → webapp.video-detail → itemInfo.itemStruct
   const detail = root?.__DEFAULT_SCOPE__?.["webapp.video-detail"];
   const current = detail?.itemInfo?.itemStruct;
-  if (current && typeof current === "object" && (wantId === undefined || !current.id || String(current.id) === wantId)) {
+  if (current && typeof current === "object" && (wantId === undefined || (!!current.id && String(current.id) === wantId))) {
     return current as TikTokItem;
   }
   // Some payloads carry multiple variants/debug data; take any itemStruct that
@@ -194,7 +194,7 @@ function universalItem(html: string, wantId?: string): TikTokItem | undefined {
       if (!key.startsWith("ItemModule.")) continue;
       const item = (scope[key] as { itemStruct?: TikTokItem })?.itemStruct;
       if (!item) continue;
-      if (wantId === undefined || !item.id || String(item.id) === wantId) return item;
+      if (wantId === undefined || (!!item.id && String(item.id) === wantId)) return item;
     }
   }
   return undefined;
