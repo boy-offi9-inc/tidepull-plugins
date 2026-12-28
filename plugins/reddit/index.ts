@@ -134,7 +134,7 @@ function buildInfo(webpage: string, id: string, title: string | undefined, forma
 }
 
 export default definePlugin({
-  version: "0.1.2",
+  version: "0.1.3",
   npmPackage: "@boy-offi9-inc/tidepull-plugin-reddit",
   name: "reddit",
   apiVersion: 1,
@@ -170,7 +170,9 @@ export default definePlugin({
             { headers: { "user-agent": UA, "accept-language": "en", referer: target.href } },
           );
           html = svc.text;
-        } catch {
+          ctx.log.debug(`reddit door svc: ok ${html.length} bytes, shreddit=${/<shreddit/.test(html)}`);
+        } catch (e) {
+          ctx.log.debug(`reddit door svc: ${e instanceof Error ? e.message : "failed"}`);
           html = undefined;
         }
         // Bonus door: the shreddit HTML carries the stream URLs as attributes —
@@ -191,8 +193,12 @@ export default definePlugin({
         for (const jsonUrl of attempts) {
           try {
             page = await ctx.http.text(jsonUrl, { headers: { "user-agent": UA, "accept-language": "en" } });
-            if (Array.isArray(JSON.parse(page.text))) break;
-          } catch {
+            const looksJson = Array.isArray(JSON.parse(page.text));
+            ctx.log.debug(`reddit door ${new URL(jsonUrl).host}: ${page.text.length} bytes, json=${looksJson}`);
+            if (looksJson) break;
+            page = undefined;
+          } catch (e) {
+            ctx.log.debug(`reddit door ${new URL(jsonUrl).host}: ${e instanceof Error ? e.message : "failed"}`);
             page = undefined;
           }
         }
