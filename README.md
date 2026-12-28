@@ -83,7 +83,7 @@ plugins/
   tiktok/               @boy-offi9-inc/tidepull-plugin-tiktok 0.2.1
   soundcloud/           @boy-offi9-inc/tidepull-plugin-soundcloud 0.2.8
   youtube/              @boy-offi9-inc/tidepull-plugin-youtube 0.4.0
-  bundle/               @boy-offi9-inc/tidepull-plugins 0.2.2 (meta-package)
+  bundle/               @boy-offi9-inc/tidepull-plugins 0.2.3 (meta-package)
 helpers/                @boy-offi9-inc/tidepull-helpers
   src/                  Media-format parsing utilities for plugin authors
                         (parseM3u8 — incl. fMP4 EXT-X-MAP + quote-aware tag
