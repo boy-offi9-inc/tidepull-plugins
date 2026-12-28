@@ -1522,7 +1522,7 @@ import { definePlugin, TidepullError, codedError, type Info } from "@boy-offi9-i
  *  clear error instead of pretending (see README).
  */
 export default definePlugin({
-  version: "0.4.0",
+  version: "0.4.2",
   npmPackage: "@boy-offi9-inc/tidepull-plugin-youtube",
   name: "youtube",
   apiVersion: 1,
@@ -1567,6 +1567,9 @@ export default definePlugin({
         const raw: Array<{ f: any; n?: string; s?: string; sp?: string }> = [];
         const sd = player.streamingData ?? {};
         for (const f of [...(player.formats ?? []), ...(sd.formats ?? []), ...(player.adaptiveFormats ?? []), ...(sd.adaptiveFormats ?? [])]) {
+          // A hostile/edge payload can carry null or non-object entries; one
+          // must not abort the whole tier-1 extract.
+          if (!f || typeof f !== "object") continue;
           if (typeof f.url === "string") {
             raw.push({ f, n: encipheredN(f.url) });
             continue;
@@ -1609,31 +1612,36 @@ export default definePlugin({
         }
 
         // n-challenge on whatever URLs survived (cipher formats only get n after s-decipher).
-        for (const r of raw) {
-          if (!r.n && typeof r.f.url === "string") r.n = encipheredN(r.f.url);
-        }
-        if (raw.some((r) => r.n) && playerUrl) {
-          try {
-            const solved = await solveNChallenges(raw.filter((r) => r.n).map((r) => r.n!), playerUrl, ctx.signal, (u, sig) =>
-                ctx.http.text(u, { headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36" }, signal: sig ?? ctx.signal }).then((p) => p.text));
-            for (const r of raw) {
-              if (r.n && solved.has(r.n)) {
-                r.f = { ...r.f, url: applyN(r.f.url, solved.get(r.n)!) };
-                r.n = undefined;
-              }
-            }
-            ctx.log.debug(`n-challenge: solved ${solved.size} challenge(s) via player JS`);
-          } catch (e) {
-            ctx.log.debug(`n-challenge solving failed: ${e instanceof Error ? e.message : String(e)}`);
+        // Shared by tier-1 page formats and tier-2 innertube fallback formats —
+        // tier-2 previously skipped the n-decipher entirely and handed back
+        // enciphered "downloadable" URLs that 403.
+        const solveNFor = async (list: Array<{ f: any; n?: string; s?: string }>): Promise<void> => {
+          for (const r of list) {
+            if (!r.n && !r.s && typeof r.f?.url === "string") r.n = encipheredN(r.f.url);
           }
-        }
-
-        for (const { f, n, s } of raw) {
-          if (s) { ctx.log.debug(`s still enciphered after solving, dropping itag ${f.itag}`); continue; }
-          if (n) { ctx.log.debug(`n still enciphered after solving, dropping itag ${f.itag}`); continue; }
-          if (!f.url) { ctx.log.debug(`no url after deciphering, dropping itag ${f.itag}`); continue; }
-          addFormat(formats, f);
-        }
+          if (list.some((r) => r.n) && playerUrl) {
+            try {
+              const solved = await solveNChallenges(list.filter((r) => r.n).map((r) => r.n!), playerUrl, ctx.signal, (u, sig) =>
+                  ctx.http.text(u, { headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36" }, signal: sig ?? ctx.signal }).then((p) => p.text));
+              for (const r of list) {
+                if (r.n && solved.has(r.n)) {
+                  r.f = { ...r.f, url: applyN(r.f.url, solved.get(r.n)!) };
+                  r.n = undefined;
+                }
+              }
+              ctx.log.debug(`n-challenge: solved ${solved.size} challenge(s) via player JS`);
+            } catch (e) {
+              ctx.log.debug(`n-challenge solving failed: ${e instanceof Error ? e.message : String(e)}`);
+            }
+          }
+          for (const { f, n, s } of list) {
+            if (s) { ctx.log.debug(`s still enciphered after solving, dropping itag ${f.itag}`); continue; }
+            if (n) { ctx.log.debug(`n still enciphered after solving, dropping itag ${f.itag}`); continue; }
+            if (!f.url) { ctx.log.debug(`no url after deciphering, dropping itag ${f.itag}`); continue; }
+            addFormat(formats, f);
+          }
+        };
+        await solveNFor(raw);
 
         // DASH/HLS manifests, when the player hands them over unenciphered.
         for (const key of ["dashManifestUrl", "hlsManifestUrl"] as const) {
@@ -1665,9 +1673,12 @@ export default definePlugin({
                 "Pass cookies.txt from a signed-in browser session (tidepull --cookies <file>), or report persistent failures at https://github.com/boy-offi9-inc/tidepull-plugins/issues",
               );
             }
+            const rawT2: Array<{ f: any; n?: string }> = [];
             for (const f of [...(it.formats ?? []), ...(it.adaptiveFormats ?? [])]) {
-              if (typeof f.url === "string" && f.url) addFormat(formats, f);
+              if (!f || typeof f !== "object") continue; // one null entry must not abort the fallback
+              if (typeof f.url === "string" && f.url) rawT2.push({ f });
             }
+            await solveNFor(rawT2); // tier-2 URLs go through the same n-decipher as tier-1
             for (const key of ["dashManifestUrl", "hlsManifestUrl"] as const) {
               const manifest = it[key];
               if (typeof manifest === "string") {
