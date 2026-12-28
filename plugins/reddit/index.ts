@@ -136,7 +136,7 @@ function buildInfo(webpage: string, id: string, title: string | undefined, forma
 }
 
 export default definePlugin({
-  version: "0.1.6",
+  version: "0.1.7",
   npmPackage: "@boy-offi9-inc/tidepull-plugin-reddit",
   name: "reddit",
   apiVersion: 1,
@@ -179,13 +179,20 @@ export default definePlugin({
         }
         // New desktop door: www serves the shreddit page HTML (the 403 is on
         // .json, not necessarily on the page) — its markup carries the streams.
-        try {
-          const www = await ctx.http.text(target.href, { headers: { "user-agent": UA, "accept-language": "en" } });
-          html = www.text.length > (html?.length ?? 0) ? www.text : html;
-          ctx.log.debug(`reddit door www page: ${www.text.length} bytes, shreddit=${/<shreddit/.test(www.text)}`);
-        } catch (e) {
-          ctx.log.debug(`reddit door www page: ${e instanceof Error ? e.message : "failed"}`);
-        }
+        // The wall is per-request flaky, so the page door is retried once more
+        // after the json doors before surrendering.
+        const fetchWwwPage = async (): Promise<boolean> => {
+          try {
+            const www = await ctx.http.text(target.href, { headers: { "user-agent": UA, "accept-language": "en" } });
+            html = www.text.length > (html?.length ?? 0) ? www.text : html;
+            ctx.log.debug(`reddit door www page: ${www.text.length} bytes, shreddit=${/<shreddit/.test(www.text)}`);
+            return /<shreddit/.test(www.text);
+          } catch (e) {
+            ctx.log.debug(`reddit door www page: ${e instanceof Error ? e.message : "failed"}`);
+            return false;
+          }
+        };
+        let wwwOk = await fetchWwwPage();
         // Bonus door: the shreddit HTML carries the stream URLs as attributes —
         // if they are present, skip the json doors entirely.
         const htmlFormats = formatsFromHtml(html);
@@ -223,10 +230,17 @@ export default definePlugin({
           }
         }
         if (!page) {
+          // last door: the wall is per-request flaky — one more page attempt
+          if (!wwwOk) wwwOk = await fetchWwwPage();
+          const retryFormats = formatsFromHtml(html);
+          if (retryFormats?.formats.length) {
+            const title = asString(html!.match(/<shreddit-post[^>]*\bpost-title="([^"]+)"/)?.[1]);
+            return buildInfo(url.href, pid, title, retryFormats.formats);
+          }
           throw codedError(
             "UPSTREAM_FAILED",
-            "Reddit refused every .json front door (www, old, api) for this post — the block is on Reddit's side, not the URL.",
-            "If you run a VPN or private relay, toggle it and retry.",
+            "Reddit refused every door on this attempt (www page ×2, www/old/api .json) — the wall is per-request flaky.",
+            "A plain retry usually gets through. If it keeps failing, toggle VPN/private relay and retry.",
           );
         }
         let listing: [{ data?: { children?: Array<{ data?: PostData }> } }] | undefined;
