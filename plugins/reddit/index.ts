@@ -64,6 +64,8 @@ function bestPost(data: PostData): PostData | undefined {
 /** Stream URLs from shreddit HTML attributes, or undefined when absent. */
 function formatsFromHtml(html: string | undefined): { formats: Format[] } | undefined {
   if (!html || !/<[a-z!]/.test(html)) return undefined;
+  // shreddit embeds stream URLs inside HTML-escaped JSON (&quot;...) — normalize first
+  html = html.replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/\\u0026/g, "&");
   const attr = (names: string, re: RegExp): string | undefined => {
     const m = new RegExp(`(?:${names})\\s*=\\s*"([^"]+)"`, "i").exec(html) ?? re.exec(html);
     if (!m) return undefined;
@@ -134,7 +136,7 @@ function buildInfo(webpage: string, id: string, title: string | undefined, forma
 }
 
 export default definePlugin({
-  version: "0.1.5",
+  version: "0.1.6",
   npmPackage: "@boy-offi9-inc/tidepull-plugin-reddit",
   name: "reddit",
   apiVersion: 1,

@@ -135,6 +135,19 @@ test("old.reddit serves the post HTML page — data-hls-url is parsed", async ()
   assert.equal(info.title, "_this is a test");
 });
 
+
+test("escaped-JSON stream urls inside the shreddit page are parsed", async () => {
+  const html = `<html><shreddit-post post-title="Escaped"><script>{"hlsUrl":"https://v.redd.it/9x5t81/HLSPlaylist.m3u8?f=hd\u0026a=1"}</script></shreddit-post></html>`;
+  const c = {
+    http: { text: async (u: string) => ({ text: u.includes("svc/shreddit") ? html : "<html>Blocked</html>", finalUrl: u, status: 200 }) },
+    log: { debug() {}, info() {}, warn() {}, error() {} },
+  } as never;
+  const info = (await extractor.extract(new URL("https://www.reddit.com/r/videos/comments/9x5t81/x/"), c)) as unknown as Info;
+  const hls = info.formats.find((f: { format_id: string }) => f.format_id === "reddit-hls");
+  assert.ok(hls, "hls found in escaped json");
+  assert.ok(hls.url.includes("&a=1"), "u0026 unescaped");
+});
+
 test("id mismatch between URL and returned data is refused", async () => {
   const body = POST(RV, "other123");
   await assert.rejects(
