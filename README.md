@@ -10,7 +10,7 @@ Official plugins and authoring helpers for [Tidepull](https://github.com/boy-off
 
 ## Plugins
 
-Four plugins live here today, all tested offline against fixtures. Each declares
+Five plugins live here today, all tested offline against fixtures. Each declares
 `peerDependencies: @boy-offi9-inc/tidepull >=0.14.0 <1.0.0` — keep your core current.
 
 | Plugin | Extracts | Install today |
@@ -19,8 +19,9 @@ Four plugins live here today, all tested offline against fixtures. Each declares
 | [example](plugins/example) | Direct media URLs from `og:video` / `og:audio` metas, JSON-LD `VideoObject`/`AudioObject`, bare `<video src>` | `tidepull plugin install @boy-offi9-inc/tidepull-plugin-example` (core ≥ 0.17.0), or copy `plugins/example/index.ts` into `~/.config/tidepull/plugins/` |
 | [soundcloud](plugins/soundcloud) | Progressive + HLS streams from **public** SoundCloud track pages (`og:audio`, JSON-LD `AudioObject`, script data — including JSON-escaped URLs). `/media/` endpoints are resolved via the page's inline `client_id` (stale ids are detected and replaced); private tracks and catalog search are out of scope | `tidepull plugin install @boy-offi9-inc/tidepull-plugin-soundcloud`, or copy `plugins/soundcloud/index.ts` into `~/.config/tidepull/plugins/` |
 | [youtube](plugins/youtube) | Progressive + adaptive streams from **public** YouTube video pages (`ytInitialPlayerResponse`) with n-challenge + s-signature deciphering (yt-dlp ejs solver, bundled standalone). Honest scope: no bot-wall or age-gate bypass; live/DVR content not supported | `tidepull plugin install @boy-offi9-inc/tidepull-plugin-youtube`, or copy its bundled `dist-youtube.ts` into `~/.config/tidepull/plugins/` |
+| [reddit](plugins/reddit) | Video posts from **public** Reddit pages (`v.redd.it`) via a multi-door chain: session warm-up, the shreddit page HTML (escaped-JSON stream URLs), then the `.json` API doors; master playlists expanded per variant. Crossposts resolve to the parent's media; galleries unsupported (honest error). Reddit's wall is per-request flaky — a retry usually passes | `tidepull plugin install @boy-offi9-inc/tidepull-plugin-reddit`, or copy `plugins/reddit/index.ts` into `~/.config/tidepull/plugins/` |
 
-All three are on npm under `@boy-offi9-inc/tidepull-plugin-*`; `tidepull plugin
+All five are on npm under `@boy-offi9-inc/tidepull-plugin-*`; `tidepull plugin
 list` shows what is installed and `tidepull plugin remove <file>` uninstalls.
 `tidepull plugin update [--check]` reinstalls plugins at their latest npm
 version (one failing install never aborts the rest; `--check` only reports
@@ -82,10 +83,12 @@ shipped yet.
 ```
 plugins/
   example/              @boy-offi9-inc/tidepull-plugin-example 0.2.0
-  tiktok/               @boy-offi9-inc/tidepull-plugin-tiktok 0.2.1
-  soundcloud/           @boy-offi9-inc/tidepull-plugin-soundcloud 0.2.8
-  youtube/              @boy-offi9-inc/tidepull-plugin-youtube 0.4.0
-  bundle/               @boy-offi9-inc/tidepull-plugins 0.2.3 (meta-package)
+  tiktok/               @boy-offi9-inc/tidepull-plugin-tiktok 0.2.4
+  soundcloud/           @boy-offi9-inc/tidepull-plugin-soundcloud 0.2.11
+  youtube/              @boy-offi9-inc/tidepull-plugin-youtube 0.4.7
+  reddit/               @boy-offi9-inc/tidepull-plugin-reddit 0.1.8
+  bundle/               @boy-offi9-inc/tidepull-plugins 0.3.0 (meta-package)
+docs/                   plugin-dev.md — author's guide (quick start → publish)
 helpers/                @boy-offi9-inc/tidepull-helpers
   src/                  Media-format parsing utilities for plugin authors
                         (parseM3u8 — incl. fMP4 EXT-X-MAP + quote-aware tag

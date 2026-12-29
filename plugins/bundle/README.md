@@ -30,6 +30,8 @@ Each factory takes shallow overrides: `youtube({ name: "yt-mirror" })`. The plai
 |---|---|---|
 | `youtube` | [@boy-offi9-inc/tidepull-plugin-youtube](https://www.npmjs.com/package/@boy-offi9-inc/tidepull-plugin-youtube) | Progressive + adaptive formats from YouTube watch/short URLs |
 | `soundcloud` | [@boy-offi9-inc/tidepull-plugin-soundcloud](https://www.npmjs.com/package/@boy-offi9-inc/tidepull-plugin-soundcloud) | Public SoundCloud track pages |
+| `tiktok` | [@boy-offi9-inc/tidepull-plugin-tiktok](https://www.npmjs.com/package/@boy-offi9-inc/tidepull-plugin-tiktok) | Public TikTok video pages (hydration JSON) |
+| `reddit` | [@boy-offi9-inc/tidepull-plugin-reddit](https://www.npmjs.com/package/@boy-offi9-inc/tidepull-plugin-reddit) | Public Reddit video posts (multi-door, v.redd.it) |
 | `example` | [@boy-offi9-inc/tidepull-plugin-example](https://www.npmjs.com/package/@boy-offi9-inc/tidepull-plugin-example) | og:video / JSON-LD template plugin |
 
 The list grows as official plugins ship — new plugins appear here in the release that adds them.

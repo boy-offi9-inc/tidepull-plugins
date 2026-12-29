@@ -47,7 +47,7 @@
   "devDependencies": {
     "@types/node": "^22.0.0",
     "typescript": "^5.8.0",
-    "@boy-offi9-inc/tidepull": "^0.24.0"
+    "@boy-offi9-inc/tidepull": "^0.26.0"
   },
   "dependencies": {
     "astring": "^1.9.0",

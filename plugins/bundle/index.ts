@@ -18,6 +18,7 @@
  */
 import type { Tidepull, TidepullPlugin } from "@boy-offi9-inc/tidepull";
 import examplePlugin from "@boy-offi9-inc/tidepull-plugin-example";
+import redditPlugin from "@boy-offi9-inc/tidepull-plugin-reddit";
 import soundcloudPlugin from "@boy-offi9-inc/tidepull-plugin-soundcloud";
 import tiktokPlugin from "@boy-offi9-inc/tidepull-plugin-tiktok";
 import youtubePlugin from "@boy-offi9-inc/tidepull-plugin-youtube";
@@ -26,15 +27,16 @@ import youtubePlugin from "@boy-offi9-inc/tidepull-plugin-youtube";
 export type PluginOverrides = Partial<TidepullPlugin>;
 
 /** The official plugins, as plain objects (usable directly: `.use(youtubePlugin)`). */
-export { examplePlugin, soundcloudPlugin, tiktokPlugin, youtubePlugin };
+export { examplePlugin, redditPlugin, soundcloudPlugin, tiktokPlugin, youtubePlugin };
 
 /** Option-taking factories — the ergonomic shape for `.use(youtube({...}))`. */
 export const example = (overrides: PluginOverrides = {}): TidepullPlugin => ({ ...examplePlugin, ...overrides });
+export const reddit = (overrides: PluginOverrides = {}): TidepullPlugin => ({ ...redditPlugin, ...overrides });
 export const soundcloud = (overrides: PluginOverrides = {}): TidepullPlugin => ({ ...soundcloudPlugin, ...overrides });
 export const tiktok = (overrides: PluginOverrides = {}): TidepullPlugin => ({ ...tiktokPlugin, ...overrides });
 export const youtube = (overrides: PluginOverrides = {}): TidepullPlugin => ({ ...youtubePlugin, ...overrides });
 
 /** Register every official plugin in one call. */
 export function useAll(tide: Tidepull): Tidepull {
-  return tide.use(example()).use(soundcloud()).use(tiktok()).use(youtube());
+  return tide.use(example()).use(reddit()).use(soundcloud()).use(tiktok()).use(youtube());
 }
