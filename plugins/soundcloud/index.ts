@@ -9,7 +9,7 @@ import { definePlugin, TidepullError, codedError, type Ctx, type Info } from "@b
  *  private-content bypass; everything stays on public pages.
  */
 export default definePlugin({
-  version: "0.2.11",
+  version: "0.2.12",
   npmPackage: "@boy-offi9-inc/tidepull-plugin-soundcloud",
   name: "soundcloud",
   apiVersion: 1,
@@ -28,7 +28,7 @@ export default definePlugin({
 
         for (const prop of ["og:audio", "og:audio:secure_url"]) {
           const content = metaContent(prop);
-          if (content) addFormat(formats, content, url, "og-audio");
+          if (content) addFormat(formats, content, url, "og-audio", bitrateFrom(content));
         }
 
         for (const raw of jsonLdBlocks(html)) {
@@ -44,14 +44,26 @@ export default definePlugin({
         // The old pattern required a literal "https://" in the raw HTML, but the
         // page's JSON embeds URLs ESCAPED (https:\/\/...) — those were all missed.
         // Match any quoted URL-shaped value and let JSON.parse unescape it (B12).
-        for (const m of html.matchAll(/"url":"([^"]*(?:\/progressive|\/stream|\/media\/)[^"]*)"/g)) {
+        // SoundCloud labels each transcoding with a preset (aac_160k, mp3_2_0, ...)
+        // in the same JSON object as the url — use it as the format label so -F
+        // shows per-rendition rows instead of N identical ones. Match both key
+        // orders (preset before or after url), then fall back to bare urls.
+        const presetUrl = /"preset":"([a-z0-9_]+)"[^{}]*?"url":"([^"]*(?:\/progressive|\/stream|\/media\/)[^"]*)"/g;
+        const urlPreset = /"url":"([^"]*(?:\/progressive|\/stream|\/media\/)[^"]*)"[^{}]*?"preset":"([a-z0-9_]+)"/g;
+        const addScFormat = (raw: string, preset: string | undefined) => {
           let candidate: string;
-          try { candidate = JSON.parse(`"${m[1]}"`) as string; } catch { continue; }
+          try { candidate = JSON.parse(`"${raw}"`) as string; } catch { return; }
           try {
             const u = new URL(candidate, url);
-            if (u.protocol !== "https:" && u.protocol !== "http:") continue;
-            addFormat(formats, u.href, url, "script-data", bitrateFrom(m[1]));
+            if (u.protocol !== "https:" && u.protocol !== "http:") return;
+            const abr = preset ? bitrateFrom(preset) : bitrateFrom(raw);
+            addFormat(formats, u.href, url, preset ?? "script-data", abr);
           } catch { /* not a URL — skip */ }
+        };
+        for (const m of html.matchAll(presetUrl)) addScFormat(m[2], m[1]);
+        for (const m of html.matchAll(urlPreset)) addScFormat(m[1], m[2]);
+        for (const m of html.matchAll(/"url":"([^"]*(?:\/progressive|\/stream|\/media\/)[^"]*)"/g)) {
+          addScFormat(m[1], undefined); // already-labeled urls dedupe in addFormat
         }
 
         // Media endpoints (/media/.../stream/hls) answer 401 without the frontend's
@@ -104,7 +116,7 @@ export default definePlugin({
                   vcodec: "none",
                   acodec: isPlaylist ? "unknown" : guessExt(body.url) === "mp3" ? "mp3" : "unknown",
                   format_note: `${f.format_note} (${isPlaylist ? "hls" : "progressive"})`,
-                  ...(bitrateFrom(f.url) ? { abr: bitrateFrom(f.url) } : {}),
+                  ...(f.abr ? { abr: f.abr } : {}),
                 });
               } catch {
                 // endpoint failed (rotated id, regional block) — keep other candidates
@@ -175,12 +187,14 @@ function addFormat(formats: Info["formats"], raw: string, base: URL, note: strin
   });
 }
 
-/** Bitrate encoded in a media URL (`.128.mp3`) or SoundCloud preset (`mp3_2_0` = 128 kbps). */
+/** Bitrate encoded in a media URL (`.128.mp3`) or SoundCloud preset (`mp3_2_0` = 128 kbps, `aac_160k` = 160). */
 function bitrateFrom(raw: string): number | undefined {
   const plain = /\.(\d{2,3})\.(?:mp3|m4a)(?:[?#]|$)/i.exec(raw);
   if (plain) return Number(plain[1]);
   const preset = /mp3_([1-2])_0/.exec(raw);
-  return preset ? (preset[1] === "2" ? 128 : 64) : undefined;
+  if (preset) return preset[1] === "2" ? 128 : 64;
+  const kbps = /(?:aac|opus)_(\d{2,3})k?(?:_\d)?$/.exec(raw);
+  return kbps ? Number(kbps[1]) : undefined;
 }
 
 function best(formats: Info["formats"]): Info["formats"][number] {

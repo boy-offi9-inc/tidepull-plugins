@@ -203,3 +203,42 @@ test("escaped JSON script-data URLs (https:\\/\\/) are matched (B12)", async () 
   assert.ok(f, "escaped script-data URL captured");
   assert.equal(f!.url, "https://cf-media.example.com/progressive/track-1.128.mp3");
 });
+
+test("transcoding presets label the /media/ formats (per-rendition -F rows)", async () => {
+  // The real page puts "preset":"aac_160k" in the same JSON object as the /media/
+  // url. Without it every row showed up as an identical sc-script-data.
+  const html = `<html><head><title>t</title></head><body><script>window.__sc_data={`
+    + String.raw`"transcodings":[{"preset":"aac_160k","duration":213886,"url":"https:\/\/api.example.com\/media\/soundcloud:tracks:293\/aaa\/stream\/hls"},`
+    + String.raw`{"preset":"aac_96k","duration":213886,"url":"https:\/\/api.example.com\/media\/soundcloud:tracks:293\/bbb\/stream\/hls"}]};`
+    + `</script><script>window.__sc_config={"client_id=KKzJxmw11tYpCs6T24P4uUYhqmjalG6M"};</script></body></html>`;
+  const requested: string[] = [];
+  const resolved: Record<string, string> = {
+    "/aaa/": "https://cf-media.example.com/hls/160k/playlist.m3u8",
+    "/bbb/": "https://cf-media.example.com/hls/96k/playlist.m3u8",
+  };
+  const info = await extract(new URL("https://soundcloud.com/a/b"), {
+    ...mockCtx(html, requested),
+    http: {
+      ...mockCtx(html, requested).http,
+      async text(url: string) {
+        requested.push(url);
+        for (const [seg, resolvedUrl] of Object.entries(resolved)) {
+          if (url.includes(seg) && url.includes("/media/")) {
+            return { text: JSON.stringify({ url: resolvedUrl }), finalUrl: url };
+          }
+        }
+        return { text: html, finalUrl: url };
+      },
+      async request(url: string) {
+        requested.push(url);
+        return { status: 200, body: { cancel: async () => {} } };
+      },
+    },
+  } as never);
+  const ids = info.formats.map((f) => f.format_id);
+  assert.ok(ids.includes("sc-aac_160k-resolved"), `preset-labeled id, got ${ids.join(",")}`);
+  assert.ok(ids.includes("sc-aac_96k-resolved"), `second preset labeled, got ${ids.join(",")}`);
+  const f160 = info.formats.find((x) => x.format_id === "sc-aac_160k-resolved")!;
+  assert.equal(f160.abr, 160);
+  assert.equal(f160.protocol, "hls");
+});
