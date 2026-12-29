@@ -71,7 +71,9 @@ const tide = createTidepull()
 meta-package declares each plugin as a `peerDependency`, so versions stay
 per-plugin — it never bundles their code. Plugins ship TypeScript source, so
 imports from `node_modules` need a TS runner (`tsx`, `ts-node`, `bun`) or a
-bundler. Caveat: automatic discovery of npm-installed plugins
+bundler. Want to add a site? See [docs/plugin-dev.md](docs/plugin-dev.md) —
+`tidepull plugin init <name>` writes a runnable scaffold, and the reddit
+plugin is the complete worked example. Caveat: automatic discovery of npm-installed plugins
 (`node_modules/tidepull-plugin-*`) is a planned core-loader addition, not
 shipped yet.
 
