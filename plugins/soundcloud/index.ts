@@ -9,7 +9,7 @@ import { definePlugin, TidepullError, codedError, type Ctx, type Info } from "@b
  *  private-content bypass; everything stays on public pages.
  */
 export default definePlugin({
-  version: "0.2.12",
+  version: "0.2.13",
   npmPackage: "@boy-offi9-inc/tidepull-plugin-soundcloud",
   name: "soundcloud",
   apiVersion: 1,
@@ -97,7 +97,12 @@ export default definePlugin({
           }
           if (clientId) {
             const resolved: Info["formats"] = [];
+            // The page lists several /media/ URLs per rendition (same preset,
+            // different auth tokens) — keep the first per preset so -F shows
+            // one row per quality, not ~8 copies of it.
+            const seenPresets = new Set<string>();
             for (const f of mediaEndpoints) {
+              if (seenPresets.has(f.format_id)) continue;
               try {
                 const auth = new URL(f.url);
                 auth.searchParams.set("client_id", clientId);
@@ -107,6 +112,7 @@ export default definePlugin({
                 // resolved media URLs come from API JSON — only http(s) may
                 // become a real format (a javascript: URL must never become a downloadable format).
                 if (!/^https?:/i.test(body.url)) continue;
+                seenPresets.add(f.format_id);
                 const isPlaylist = /\.m3u8(?:[?#]|$)/.test(body.url);
                 resolved.push({
                   format_id: `${f.format_id}-resolved`,

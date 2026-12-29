@@ -242,3 +242,33 @@ test("transcoding presets label the /media/ formats (per-rendition -F rows)", as
   assert.equal(f160.abr, 160);
   assert.equal(f160.protocol, "hls");
 });
+
+test("several /media/ urls per preset collapse to one resolved row per rendition", async () => {
+  const html = `<html><head><title>t</title></head><body><script>window.__sc_data={`
+    + String.raw`"transcodings":[`
+    + String.raw`{"preset":"aac_160k","url":"https:\/\/api.example.com\/media\/x\/token1\/stream\/hls"},`
+    + String.raw`{"preset":"aac_160k","url":"https:\/\/api.example.com\/media\/x\/token2\/stream\/hls"},`
+    + String.raw`{"preset":"aac_160k","url":"https:\/\/api.example.com\/media\/x\/token3\/stream\/hls"},`
+    + String.raw`{"preset":"aac_96k","url":"https:\/\/api.example.com\/media\/x\/token4\/stream\/hls"}]};`
+    + `</script><script>window.__sc_config={"client_id=KKzJxmw11tYpCs6T24P4uUYhqmjalG6M"};</script></body></html>`;
+  const requested: string[] = [];
+  const info = await extract(new URL("https://soundcloud.com/a/b"), {
+    ...mockCtx(html, requested),
+    http: {
+      ...mockCtx(html, requested).http,
+      async text(url: string) {
+        requested.push(url);
+        if (url.includes("/media/")) {
+          return { text: JSON.stringify({ url: "https://cf-media.example.com/hls/p.m3u8" }), finalUrl: url };
+        }
+        return { text: html, finalUrl: url };
+      },
+      async request(url: string) {
+        requested.push(url);
+        return { status: 200, body: { cancel: async () => {} } };
+      },
+    },
+  } as never);
+  const ids = info.formats.map((f) => f.format_id);
+  assert.deepEqual(ids.sort(), ["sc-aac_160k-resolved", "sc-aac_96k-resolved"], `one row per rendition, got ${ids.join(",")}`);
+});
